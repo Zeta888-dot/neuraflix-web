@@ -1,84 +1,75 @@
-Real backend: POST /api/chat (SSE upstream → plain-text stream), POST /api/title (short title, 204 on failure); env LLM_BASE_URL, LLM_API_KEY, LLM_MODEL; keys never reach the client, never log/body/header dumps.
-Chat route: validate { messages } (user/assistant, string content), keep last 20 / ~30k chars, prepend src/lib/server/systemPrompt.ts, forward request.signal, ignore delta.reasoning_content, generic errors; missing key in dev → mock fallback, prod → 500 "Server is not configured".
-Client: streamChat generator, Stop abort with status: "stopped" preserving partial text, error status with muted line + Retry, no raw server text, title after first reply in a new chat via cleanTitle, exclude error/empty messages upstream.
-models.ts: only NeuraFlix Chat; Think toggle stays UI-only; no console.log; .env* ignored and .env.example present; add Backend section to AGENTS.md.
-Run npm run build and npm run lint at the end, then STOP.
-Existing design rules still apply: tokens only, accent sparingly, Phosphor icons via @/components/icons, dir="auto" for Urdu/Khowar, follow design/screens/00-overrides.md then screenshots/specs, no ChatGPT branding.
-Decisions
-Repo had no ChatProvider/mockStream/thread, so after the user said "i dont know do what you think is best" I added a lean working thread (messages, streaming, Stop, error+Retry, title) instead of the full §9 polish.
-Accept both LLM_MODEL and LLM_MODEL_CHAT because .env.local uses the latter (checked names only, never printed values).
-Title route uses 256 max_tokens: 20 returned finish_reason: "length" with empty content due to a hidden reasoning pass.
-Removed export const runtime = "nodejs": Next 16 cacheComponents rejects it; Node.js is the default runtime.
-Retry is shown only on the last message; an empty successful completion is treated as an error so Retry is available.
-Kept server-side mockStream for the dev fallback; kept two accent exceptions (::selection, logo dot).
-Work State
-Completed
-Shell: sidebar expanded + rail, topbar, empty state, composer, attach menu, tooltips, model picker, focus fixes, brand assets/favicon.
-Backend: api/chat, api/title, systemPrompt.ts, mockStream.ts; real SSE stream verified live (chat text received).
-Client: chatApi.ts, ChatProvider, lean Thread, composer Stop button, error/Retry, title updates, single-model models.ts.
-Live UI test: real reply streamed, transient 502 showed Retry, retry succeeded, sidebar title updated via /api/title.
-AGENTS.md Backend section, .env.example filled, .gitignore !.env.example; npm run lint clean and npm run build passes (routes dynamic).
-Active
-(none)
-Blocked
-(none)
-Next Move
-Wait for user direction before further feature work.
-Likely next: full §9 thread polish (action row, message overflow menu, FAB, disclaimer placement, code blocks, sidebar generating spinner) and §7 chat actions dropdown; chat list items/More buttons are still inert.
-If requested, reconsider the 256-token title cap or the remaining accent exceptions (confirm logo dot first).
-Relevant Files
-src/app/api/chat/route.ts: SSE validation/parsing, limits, abort forwarding, dev mock fallback.
-src/app/api/title/route.ts: title generation, 256-token cap, 204 failures.
-src/components/chat/ChatProvider.tsx: chat state, statuses, streaming, Stop, Retry, title update.
-src/lib/chatApi.ts: streamChat, fetchChatTitle.
-src/components/chat/Thread.tsx: lean thread rendering, auto-scroll, error line.
-src/components/chat-shell/ChatShell.tsx: provider wiring, empty state vs thread, docked composer.
-src/components/composer/Composer.tsx: pill/multiline layout, Send/Stop slot.
-src/lib/models.ts: single model entry.
-src/lib/mockStream.ts + src/lib/server/systemPrompt.ts: dev fallback, system prompt.
-AGENTS.md + .env.example: backend env/routes documentation, placeholders.
-design/screens/01-chat-shell.md + design/screens/00-overrides.md: remaining thread/menu specs and overrides.
-src/app/globals.css: tokens, focus rules, composer grid, chat fade.
-Important Context
-.env.local uses LLM_MODEL_CHAT; no edit needed, but LLM_MODEL is the canonical name.
-npm run build/lint pass; all changes are uncommitted (shell/backend/design files untracked or modified).
-Dev server is running at http://localhost:3000; a second next dev refuses to start while it is alive.
-Live 502s are upstream transient; the UI correctly shows Retry, and retry clears the error.
-The thread is functional but visually minimal: raw markdown text, no action row/FAB/code blocks; sidebar chat selection/More buttons remain inert.
-No key value was read or printed; server routes read env only via process.env; client has no NEXT_PUBLIC_ usage.
-next dev re-adds Next.js agent blocks to AGENTS.md; they are already present.
-Thread polish is complete. Streaming, Stop, Retry, error handling, and title generation still use the existing pipeline.
+# NeuraFlix — Changelog
 
-Files changed
+## Project state
 
-New:
+**Stack:** Next.js 16 (App Router) + TypeScript + Tailwind CSS v4 (tokens via `@theme` in `src/app/globals.css`). Dark-only UI with lime accent; Inter via `next/font`, Noto Nastaliq Urdu for RTL. No UI component library; Phosphor icons only, re-exported from `src/components/icons/index.ts`. No hardcoded hex outside `globals.css`.
 
-src/components/chat/Markdown.tsx
-src/components/chat/CodeBlock.tsx
-src/components/chat/MessageActions.tsx
-src/components/chat/MessageMenu.tsx
-src/components/chat/ChatActionsMenu.tsx
-src/components/chat/ConfirmDeleteDialog.tsx
-src/components/topbar/ChatTitleMenu.tsx
-src/components/ui/RenameInput.tsx
-src/lib/useCopy.ts
-src/lib/formatTime.ts
-Modified:
+**Routes:**
+- `/` — chat app shell (sidebar, topbar, empty state, thread, docked composer).
+- `/dev/markdown` — dev-only markdown fixture and streaming simulator (404 in production).
+- `POST /api/chat` — OpenAI-compatible streaming proxy; validates history, keeps last 20 messages / ~30k chars, prepends `src/lib/server/systemPrompt.ts`, re-streams only `choices[0].delta.content`, forwards `request.signal`, dev-only mock fallback.
+- `POST /api/title` — short non-streaming chat title (`{ title }` after `cleanTitle`); any failure returns 204.
 
-src/app/globals.css
-src/components/chat/ChatProvider.tsx
-src/components/chat/Thread.tsx
-src/components/chat-shell/ChatShell.tsx
-src/components/sidebar/Sidebar.tsx
-src/components/sidebar/ChatListItem.tsx
-src/components/ui/Menu.tsx (viewport-fixed menu support for sidebar/message menus)
-src/components/icons/index.ts
-src/lib/mock-data.ts
-Skipped per instructions
+**Main components:**
+- `src/components/chat-shell/ChatShell.tsx` — layout and composer/dock wiring.
+- `src/components/sidebar/*` — expanded sidebar, collapsed rail, chat list item, account row.
+- `src/components/topbar/*` — topbar, model picker, chat title menu.
+- `src/components/composer/*` — composer, attach menu.
+- `src/components/chat/*` — `ChatProvider`, `Thread`, `Markdown`, `CodeBlock`, `MessageActions`, `MessageMenu`, `ChatActionsMenu`, `ConfirmDeleteDialog`, `UserMessageActions`, `UserMessageEditor`.
+- `src/components/empty-state/EmptyState.tsx`.
+- `src/components/ui/*` — `Menu`, `MenuItem`, `Tooltip`, `IconButton`, `RenameInput`.
+- `src/components/brand/*` — `NeuraFlixMark`, `NeuraFlixLogo`.
 
-Chat menu: Lock, Share, Move to project.
-Message actions: Read aloud, Share, Branch in new chat.
-Code blocks: Run button.
-Verified: markdown, code highlighting/copy/word-wrap, action row feedback, message menu, chat menu shortcuts, topbar/sidebar rename, pin ordering, archive hiding, delete confirmation + empty state, auto-scroll/FAB behavior, and stopped-message actions.
+**Env var names (values never recorded):** `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL` (falls back to `LLM_MODEL_CHAT`). Server-only, never `NEXT_PUBLIC_`.
 
-npm run lint and npm run build both pass.
+## 2026-12-15 — Phase: Shell
+
+Built the app shell from `design/screens/00-overrides.md` and `01-chat-shell.md`: sidebar expanded + collapsed rail, topbar, empty state, composer (single-row pill and multiline two-row grid, auto-grow), attach menu, Think toggle, mic stub, send/stop button, tooltips, model picker, focus fixes, favicon. Tokens and layout dimensions live in `src/app/globals.css`; accent usage kept narrow.
+
+## 2026-12-15 — Phase: Brand / logo
+
+Added the NeuraFlix mark and lockup: `NeuraFlixMark` built from `design/brand/neuraflix-mark.svg` (arcs follow `currentColor`, dot uses `--accent`), `NeuraFlixLogo` (mark + "NeuraFlix" wordmark), `public/brand/` SVG assets, and `src/app/icon.svg` favicon. Branding/copy override rules applied (no ChatGPT/OpenAI naming).
+
+## 2026-12-15 — Phase: Backend streaming
+
+Real backend replacing mock responses: `POST /api/chat` (SSE upstream → plain-text stream), `POST /api/title` (title generation, 204 on failure), `src/lib/server/systemPrompt.ts`, `src/lib/mockStream.ts` dev fallback, `src/lib/chatApi.ts`, and `ChatProvider` streaming state. Stop aborts upstream and keeps partial text (`status: "stopped"`); errors show a muted Retry line; title fetched after the first reply via `cleanTitle`; error/empty messages excluded upstream. Missing key in dev falls back to mock; missing config returns 500 `{ error: "Server is not configured" }`. `export const runtime` omitted because Next 16 `cacheComponents` rejects it. Never log request bodies or forward upstream error bodies/headers. Live SSE verified; transient 502 showed Retry and retry succeeded; sidebar title updated via `/api/title`.
+
+## 2026-12-16 — Phase: Thread polish
+
+Full thread surface: assistant markdown with `remark-gfm` + `rehype-highlight`, custom `CodeBlock` (header with language label, word-wrap toggle, Copy, no Run button), action row (Copy, thumbs up/down, Retry, More), message overflow menu, chat actions dropdown (Rename, Pin, Archive, Delete), delete confirmation dialog, inline topbar/sidebar rename, thread auto-scroll with 200px scroll-to-bottom FAB, streaming pulse dot, sidebar active-chat spinner. Skipped per instructions: Lock, Share, Move to project, Read aloud, Branch in new chat, Run.
+
+## 2026-12-16 — Phase: Markdown fixes
+
+Tightened assistant markdown rendering: `Markdown.tsx` component overrides for headings, lists, task lists, tables, quotes, links, images, inline code; streaming guard that holds an unfinished trailing table/list as plain text until a blank line arrives (open fences still render as code immediately); long URL/list wrapping and table-cell break rules; table horizontal scroll wrapper; highlight.js class map to dark tokens (no theme import); `dir="auto"` on text blocks for Urdu/Khowar. Added dev-only `/dev/markdown` fixture with streaming simulator to exercise the markdown surface.
+
+## 2026-12-16 — Phase: User message actions
+
+Added hover/focus action row under user messages (`UserMessageActions`: Copy, Edit, Retry) and inline `UserMessageEditor`. `ChatProvider` gained `editMessage` (truncates history and regenerates from the edited message, keeping the chat title) and `retryFromUserMessage`. Actions stay hidden while generating.
+
+## 2026-12-16 — Voice waveform stub, nested code fences, code font weight
+
+**Changed**
+- Composer primary button: empty input now shows the `Waveform` icon ("Voice mode") on the same 40px accent circle as send (`bg-accent` / `text-accent-fg`), text present shows `ArrowUp` send, generating shows `Stop`. Icons are stacked in a fixed 40×40 button and crossfade in 100ms with no size jump. `onVoiceMode` is optional and a no-op stub with a TODO; mic/dictation button unchanged.
+- Added `src/lib/normalizeFences.ts`: `normalizeFences(text)` scans line by line and widens markdown-ish outer fences (`markdown`, `md`, `text`, `txt`) to `max(4, widest inner backtick run + 1)` (never shrinking an existing outer fence), tracking nested fences by depth, ignoring fence-like lines indented 4+ spaces, and handling unclosed outer blocks while streaming. Other fences are untouched. Applied in `Markdown.tsx` via `useMemo` before `splitStreamingContent`/react-markdown; stored message content and whole-message Copy are unchanged.
+- Added `/dev/markdown` fixture cases: markdown block with one nested bash block, markdown block with two nested blocks (bash + json), an intentionally still-streaming/unclosed outer markdown block, and a normal python block.
+- Added the system prompt sentence: "When you show markdown that itself contains code fences, wrap it in a fence of four backticks."
+- Code font weight/stack: added `--font-mono-stack: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace` and mapped `--font-mono` to it; set `font-family` + `font-synthesis: none` on `code`, `kbd`, `pre`, `samp`. `.hljs span` is 400; `.hljs .hljs-section` is 600; `.hljs .hljs-strong` inherits; `.hljs .hljs-emphasis` stays normal style. Verified in the browser on `/dev/markdown`: all code bodies and `.hljs` spans compute to 400 except `.hljs-section` (600), strong/emphasis compute 400 normal, `fontFamily` matches the new stack, and `fontSynthesis` is `none`. Nested fences render inside the outer code block.
+- Updated `design/screens/00-overrides.md` §4: removed the disabled/muted send rule; documented waveform empty state, send/stop states, 100ms crossfade, and the voice-mode stub. Updated `AGENTS.md` Working style with the per-task changelog rule.
+
+**Files touched**
+- `src/components/composer/Composer.tsx`
+- `src/components/icons/index.ts`
+- `src/lib/normalizeFences.ts` (new)
+- `src/components/chat/Markdown.tsx`
+- `src/app/dev/markdown/fixture.ts`
+- `src/lib/server/systemPrompt.ts`
+- `src/app/globals.css`
+- `design/screens/00-overrides.md`
+- `AGENTS.md`
+- `design/CHANGELOG.md`
+
+**Known issues / notes**
+- Voice mode is a UI stub only (`onVoiceMode` no-op); dictation is still a stub.
+- The final `/dev/markdown` fixture block is intentionally unclosed, so full-fixture view ends inside an open code block; this exercises the streaming/unclosed path.
+- `AGENTS.md` Backend still says `/api/title` uses `max_tokens: 20`; the code uses 256 because hidden reasoning tokens can otherwise return empty content. Left as-is.
+- `npm run lint` and `npm run build` pass.

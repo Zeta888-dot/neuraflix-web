@@ -59,6 +59,8 @@ Rules:
 - When editing a file, output the complete updated file.
 - Build one screen at a time, compare with its screenshot, then move on.
 - After each feature, make sure `npm run build` passes.
+- At the end of every task, append a dated entry to `design/CHANGELOG.md`
+  (what changed, files touched, known issues).
 
 
 <!-- BEGIN:nextjs-agent-rules -->

@@ -28,5 +28,6 @@ export {
   ThumbsDown,
   ThumbsUp,
   Trash,
+  Waveform,
   X,
 } from "@phosphor-icons/react";

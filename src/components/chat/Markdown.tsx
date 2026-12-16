@@ -5,12 +5,14 @@ import {
   isValidElement,
   memo,
   useContext,
+  useMemo,
   type ReactNode,
 } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import rehypeHighlight from "rehype-highlight";
 import remarkGfm from "remark-gfm";
 import { cn } from "@/lib/cn";
+import { normalizeFences } from "@/lib/normalizeFences";
 import { CodeBlock } from "./CodeBlock";
 
 /**
@@ -340,7 +342,10 @@ export const Markdown = memo(function Markdown({
   streaming = false,
   className,
 }: MarkdownProps) {
-  const { markdown, pending } = splitStreamingContent(content, streaming);
+  // Rewrite markdown-ish outer fences so nested fences stay inside the block.
+  // Memoised per message: the stored content and Copy output are untouched.
+  const normalized = useMemo(() => normalizeFences(content), [content]);
+  const { markdown, pending } = splitStreamingContent(normalized, streaming);
 
   return (
     <div

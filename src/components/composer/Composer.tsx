@@ -7,7 +7,9 @@ import {
   Microphone,
   Plus,
   Stop,
+  Waveform,
 } from "@/components/icons";
+import { Tooltip } from "@/components/ui/Tooltip";
 import { cn } from "@/lib/cn";
 import { AttachMenu } from "./AttachMenu";
 
@@ -42,11 +44,13 @@ type ComposerProps = {
   onThinkingChange: (thinking: boolean) => void;
   isGenerating: boolean;
   onStop: () => void;
+  /** Voice mode is not built yet; the waveform button is a stub. */
+  onVoiceMode?: () => void;
 };
 
 /**
  * Composer from design/screens/01-chat-shell.md §11.
- * One line = inline pill (Plus | textarea | Think · mic · send).
+ * One line = inline pill (Plus | textarea | Think · mic · primary).
  * 2+ lines = two rows: textarea full width on top, toolbar underneath.
  * Grid areas (globals.css) guarantee text can never sit under a button.
  */
@@ -58,6 +62,7 @@ export function Composer({
   onThinkingChange,
   isGenerating,
   onStop,
+  onVoiceMode,
 }: ComposerProps) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
@@ -67,6 +72,11 @@ export function Composer({
   const [multiline, setMultiline] = useState(false);
 
   const canSend = value.trim().length > 0;
+  const primaryMode: "stop" | "send" | "voice" = isGenerating
+    ? "stop"
+    : canSend
+      ? "send"
+      : "voice";
 
   // Autofocus on load (and later on chat switch).
   useEffect(() => {
@@ -104,6 +114,24 @@ export function Composer({
     if (!canSend) return;
     onSubmit();
   };
+
+  const handlePrimaryClick = () => {
+    if (primaryMode === "stop") {
+      onStop();
+      return;
+    }
+    if (primaryMode === "voice") {
+      // TODO: build voice mode. The waveform is a no-op stub for now.
+      onVoiceMode?.();
+    }
+  };
+
+  const primaryLabel =
+    primaryMode === "stop"
+      ? "Stop generating"
+      : primaryMode === "send"
+        ? "Send message"
+        : "Voice mode";
 
   return (
     <div className="relative w-full">
@@ -184,30 +212,42 @@ export function Composer({
             <Microphone size={20} />
           </button>
 
-          {isGenerating ? (
+          <Tooltip label={primaryLabel}>
             <button
-              type="button"
-              aria-label="Stop generating"
-              onClick={onStop}
-              className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-accent text-accent-fg transition-colors duration-100 hover:bg-accent-hover"
+              type={primaryMode === "send" ? "submit" : "button"}
+              aria-label={primaryLabel}
+              onClick={primaryMode === "send" ? undefined : handlePrimaryClick}
+              className="relative inline-flex h-10 w-10 items-center justify-center rounded-full bg-accent text-accent-fg transition-colors duration-100 hover:bg-accent-hover"
             >
-              <Stop size={14} weight="fill" />
+              <span
+                aria-hidden
+                className={cn(
+                  "absolute inset-0 flex items-center justify-center transition-opacity duration-100",
+                  primaryMode === "voice" ? "opacity-100" : "opacity-0",
+                )}
+              >
+                <Waveform size={20} />
+              </span>
+              <span
+                aria-hidden
+                className={cn(
+                  "absolute inset-0 flex items-center justify-center transition-opacity duration-100",
+                  primaryMode === "send" ? "opacity-100" : "opacity-0",
+                )}
+              >
+                <ArrowUp size={20} />
+              </span>
+              <span
+                aria-hidden
+                className={cn(
+                  "absolute inset-0 flex items-center justify-center transition-opacity duration-100",
+                  primaryMode === "stop" ? "opacity-100" : "opacity-0",
+                )}
+              >
+                <Stop size={14} weight="fill" />
+              </span>
             </button>
-          ) : (
-            <button
-              type="submit"
-              aria-label="Send message"
-              disabled={!canSend}
-              className={cn(
-                "inline-flex h-10 w-10 items-center justify-center rounded-full transition-colors duration-100",
-                canSend
-                  ? "bg-accent text-accent-fg hover:bg-accent-hover"
-                  : "cursor-not-allowed bg-white/10 text-muted/60",
-              )}
-            >
-              <ArrowUp size={20} />
-            </button>
-          )}
+          </Tooltip>
         </div>
       </form>
     </div>

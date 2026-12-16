@@ -52,9 +52,10 @@ BUILD (phase 1):
 - Tooltips, scrollbars, focus ring, motion as specced
 
 SKIP for now: Lock, Move to project, Share, Library, Pinned rail item, Read aloud, Branch in new chat,
-Deep research, Sketch, Create image, connectors, Temporary chat, voice mode (waveform), responsive drawer
-(do desktop first).
-Empty input => send button shown disabled/muted (no waveform icon).
+Deep research, Sketch, Create image, connectors, Temporary chat, responsive drawer
+(do desktop first). Voice mode is a stub: the waveform button is a no-op for now.
+Empty input => primary button shows the lime waveform icon (Voice mode) at send size;
+text present => arrow-up send; generating => stop. Crossfade icons in 100ms, no size jump.
 
 ## 5. Icons
 Phosphor only, via `@/components/icons`. Spec says "Lucide-like outline": use Phosphor `regular` weight.

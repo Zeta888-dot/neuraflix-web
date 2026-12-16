@@ -28,6 +28,10 @@
   --rail-w: 52px;
   --topbar-h: 56px;
   --thread-max: 768px;
+
+  /* Monospace stack: real 400 faces, no synthesized bold fallback. */
+  --font-mono-stack: ui-monospace, SFMono-Regular, Menlo, Consolas,
+    "Liberation Mono", monospace;
 }
 
 @theme inline {
@@ -43,6 +47,7 @@
   --color-accent-fg: var(--accent-fg);
   --color-danger: var(--danger);
   --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-mono-stack);
 }
 
 html {
@@ -54,6 +59,16 @@ body {
   color: var(--text);
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
+}
+
+/* Code always uses the real monospace face at 400; never let the browser
+   synthesize a bolder face for the stack. */
+code,
+kbd,
+pre,
+samp {
+  font-family: var(--font-mono-stack);
+  font-synthesis: none;
 }
 
 /* Urdu / Khowar text: auto direction + Nastaliq-friendly font */
@@ -373,10 +388,16 @@ main:focus-visible,
   border-bottom-width: 0;
 }
 
-/* highlight.js class map -> calm dark palette (no theme CSS import). */
+/* Highlight.js class map -> calm dark palette (no theme CSS import). */
 .hljs {
   color: var(--text);
   background: transparent;
+  font-weight: 400;
+}
+
+/* Every highlighted token is regular weight. The only exceptions are
+   .hljs-section (markdown headings) and the two spans that must inherit. */
+.hljs span {
   font-weight: 400;
 }
 
@@ -439,12 +460,17 @@ main:focus-visible,
   color: var(--syntax-keyword);
 }
 
+/* Markdown headings inside highlighted markdown are the only heavier tokens. */
+.hljs .hljs-section {
+  font-weight: 600;
+}
+
 /* Highlight.js can emit emphasis/strong spans inside code. Code text must not
    become bold or italic; keep the surrounding code weight/style. */
-.hljs-emphasis {
+.hljs .hljs-emphasis {
   font-style: normal;
 }
 
-.hljs-strong {
+.hljs .hljs-strong {
   font-weight: inherit;
 }
