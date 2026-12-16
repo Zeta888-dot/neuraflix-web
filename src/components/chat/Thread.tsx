@@ -9,8 +9,11 @@ import {
   type ReactNode,
 } from "react";
 import { ArrowDown } from "@/components/icons";
+import { cn } from "@/lib/cn";
 import { Markdown } from "./Markdown";
 import { MessageActions } from "./MessageActions";
+import { UserMessageActions } from "./UserMessageActions";
+import { UserMessageEditor } from "./UserMessageEditor";
 import type {
   ChatMessage,
   MessageFeedback,
@@ -20,14 +23,20 @@ type ThreadProps = {
   messages: ChatMessage[];
   /** Measured height of the docked disclaimer + composer block. */
   bottomInset: number;
+  isGenerating: boolean;
   onRetry: (messageId: string) => void;
   onFeedback: (messageId: string, feedback: MessageFeedback) => void;
+  onEditMessage: (messageId: string, newText: string) => void;
+  onRetryFromUser: (messageId: string) => void;
 };
 
 type MessageRowProps = {
   message: ChatMessage;
+  isGenerating: boolean;
   onRetry: (messageId: string) => void;
   onFeedback: (messageId: string, feedback: MessageFeedback) => void;
+  onEditMessage: (messageId: string, newText: string) => void;
+  onRetryFromUser: (messageId: string) => void;
 };
 
 /**
@@ -36,18 +45,46 @@ type MessageRowProps = {
  */
 const MessageRow = memo(function MessageRow({
   message,
+  isGenerating,
   onRetry,
   onFeedback,
+  onEditMessage,
+  onRetryFromUser,
 }: MessageRowProps) {
+  const [editing, setEditing] = useState(false);
+
   if (message.role === "user") {
     return (
-      <div className="message-in flex w-full justify-end">
-        <div
-          dir="auto"
-          className="max-w-[70%] rounded-[22px] bg-surface-2 px-5 py-3 text-[16px] leading-6 break-words whitespace-pre-wrap text-text"
-        >
-          {message.content}
-        </div>
+      <div className="message-in group/message flex w-full flex-col items-end">
+        {editing ? (
+          <UserMessageEditor
+            initialValue={message.content}
+            onCancel={() => setEditing(false)}
+            onSend={(text) => {
+              setEditing(false);
+              onEditMessage(message.id, text);
+            }}
+          />
+        ) : (
+          <>
+            <div
+              dir="auto"
+              className="max-w-[70%] rounded-[22px] bg-surface-2 px-5 py-3 text-[16px] leading-6 break-words whitespace-pre-wrap text-text [overflow-wrap:anywhere]"
+            >
+              {message.content}
+            </div>
+
+            {!isGenerating ? (
+              <div className="mt-1 flex w-full justify-end opacity-0 transition-opacity duration-100 group-hover/message:opacity-100 group-focus-within/message:opacity-100">
+                <UserMessageActions
+                  message={message}
+                  onEdit={() => setEditing(true)}
+                  onRetry={onRetryFromUser}
+                />
+              </div>
+            ) : null}
+          </>
+        )}
       </div>
     );
   }
@@ -60,7 +97,10 @@ const MessageRow = memo(function MessageRow({
   return (
     <div className="message-in flex w-full flex-col items-start">
       {message.content ? (
-        <Markdown content={message.content} />
+        <Markdown
+          content={message.content}
+          streaming={message.status === "streaming"}
+        />
       ) : showDot ? (
         <span
           aria-label="NeuraFlix is responding"
@@ -103,8 +143,11 @@ const MessageRow = memo(function MessageRow({
 export function Thread({
   messages,
   bottomInset,
+  isGenerating,
   onRetry,
   onFeedback,
+  onEditMessage,
+  onRetryFromUser,
 }: ThreadProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const pinnedRef = useRef(true);
@@ -165,8 +208,11 @@ export function Thread({
     <MessageRow
       key={message.id}
       message={message}
+      isGenerating={isGenerating}
       onRetry={onRetry}
       onFeedback={onFeedback}
+      onEditMessage={onEditMessage}
+      onRetryFromUser={onRetryFromUser}
     />
   ));
 
@@ -187,15 +233,21 @@ export function Thread({
       </div>
 
       {showFab ? (
-        <button
-          type="button"
-          aria-label="Scroll to bottom"
-          onClick={scrollToBottom}
+        <div
+          className="pointer-events-none absolute inset-x-0 z-10 mx-auto flex w-full max-w-[var(--thread-max)] justify-center px-4"
           style={{ bottom: bottomInset + 16 }}
-          className="fab-in absolute left-1/2 z-10 flex h-9 w-9 -translate-x-1/2 items-center justify-center rounded-full border border-border bg-bg text-text shadow-lg hover:bg-white/5 active:bg-white/10"
         >
-          <ArrowDown size={18} />
-        </button>
+          <button
+            type="button"
+            aria-label="Scroll to bottom"
+            onClick={scrollToBottom}
+            className={cn(
+              "fab-in pointer-events-auto flex h-9 w-9 items-center justify-center rounded-full border border-border bg-bg text-text shadow-lg hover:bg-white/5 active:bg-white/10",
+            )}
+          >
+            <ArrowDown size={18} />
+          </button>
+        </div>
       ) : null}
     </div>
   );

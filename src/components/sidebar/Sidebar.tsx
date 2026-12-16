@@ -140,34 +140,41 @@ export function Sidebar({
             <div className="my-2 border-t border-border" />
           </div>
 
-          {/* Chat list */}
-          <nav
-            aria-label="Chat history"
-            className="scroll-thin min-h-0 flex-1 overflow-y-auto px-2 pb-2"
-          >
-            <div className="flex flex-col gap-0.5">
-              {visibleChats.map((chat) => (
-                <ChatListItem
-                  key={chat.id}
-                  chat={chat}
-                  active={chat.id === activeChatId}
-                  generating={chat.id === generatingChatId}
-                  renaming={chat.id === renamingChatId}
-                  onRenameStart={onRenameStart}
-                  onRenameCommit={onRenameCommit}
-                  onRenameCancel={onRenameCancel}
-                  onTogglePin={onTogglePin}
-                  onArchive={onArchive}
-                  onDelete={onDelete}
-                />
-              ))}
-            </div>
-            {visibleChats.length === 0 ? (
-              <p className="px-2.5 py-2 text-[13px] leading-4 text-muted">
-                No chats found
-              </p>
-            ) : null}
-          </nav>
+          {/* Chat list — 24px bottom fade + 8px padding so the last row is not
+              cut hard above the account footer. */}
+          <div className="relative min-h-0 flex-1">
+            <nav
+              aria-label="Chat history"
+              className="scroll-thin h-full overflow-y-auto px-2 pb-2"
+            >
+              <div className="flex flex-col gap-0.5">
+                {visibleChats.map((chat) => (
+                  <ChatListItem
+                    key={chat.id}
+                    chat={chat}
+                    active={chat.id === activeChatId}
+                    generating={chat.id === generatingChatId}
+                    renaming={chat.id === renamingChatId}
+                    onRenameStart={onRenameStart}
+                    onRenameCommit={onRenameCommit}
+                    onRenameCancel={onRenameCancel}
+                    onTogglePin={onTogglePin}
+                    onArchive={onArchive}
+                    onDelete={onDelete}
+                  />
+                ))}
+              </div>
+              {visibleChats.length === 0 ? (
+                <p className="px-2.5 py-2 text-[13px] leading-4 text-muted">
+                  No chats found
+                </p>
+              ) : null}
+            </nav>
+            <div
+              aria-hidden
+              className="pointer-events-none absolute inset-x-0 bottom-0 h-6 bg-gradient-to-t from-bg to-transparent"
+            />
+          </div>
 
           {/* Footer */}
           <div className="shrink-0 p-2">

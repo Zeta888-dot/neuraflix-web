@@ -39,6 +39,8 @@ function ChatShellInner() {
     sendMessage,
     stopGenerating,
     retryMessage,
+    editMessage,
+    retryFromUserMessage,
     startNewChat: resetChat,
     renameChat,
     togglePin,
@@ -196,8 +198,11 @@ function ChatShellInner() {
               <Thread
                 messages={messages}
                 bottomInset={dockHeight}
+                isGenerating={isGenerating}
                 onRetry={retryMessage}
                 onFeedback={setFeedback}
+                onEditMessage={editMessage}
+                onRetryFromUser={retryFromUserMessage}
               />
 
               <div

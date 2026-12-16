@@ -20,6 +20,7 @@ export {
   NotePencil,
   Paperclip,
   PencilSimple,
+  Play,
   Plus,
   PushPin,
   SidebarSimple,

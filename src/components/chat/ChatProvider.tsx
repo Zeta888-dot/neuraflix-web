@@ -37,6 +37,8 @@ type ChatContextValue = {
   sendMessage: (text: string) => boolean;
   stopGenerating: () => void;
   retryMessage: (messageId: string) => void;
+  editMessage: (messageId: string, newText: string) => void;
+  retryFromUserMessage: (messageId: string) => void;
   startNewChat: () => void;
   renameChat: (chatId: string, title: string) => void;
   togglePin: (chatId: string) => void;
@@ -184,8 +186,13 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
         titledChatsRef.current.add(chatId);
         const generated = await fetchChatTitle(userText, fullText);
         const title = generated ? cleanTitle(generated) : "";
+        const firstUser = messagesRef.current.find(
+          (message) => message.role === "user",
+        );
 
-        if (title) {
+        // Do not let a slow title request overwrite a title after the first
+        // user message has been edited.
+        if (title && firstUser?.content.trim() === userText.trim()) {
           setChats((current) =>
             current.map((chat) =>
               chat.id === chatId ? { ...chat, title } : chat,
@@ -291,6 +298,95 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
     [activeChatId, run],
   );
 
+  const editMessage = useCallback(
+    (messageId: string, rawText: string) => {
+      // Editing always interrupts any live stream first.
+      abortRef.current?.abort();
+      if (generatingRef.current || !activeChatId) return;
+
+      const trimmed = rawText.trim();
+      if (!trimmed) return;
+
+      const current = messagesRef.current;
+      const index = current.findIndex((message) => message.id === messageId);
+      if (index < 0) return;
+
+      const target = current[index];
+      if (target.role !== "user" || target.content === trimmed) return;
+
+      const updated: ChatMessage = {
+        ...target,
+        content: trimmed,
+        status: "done",
+        feedback: null,
+      };
+      const prefix = current.slice(0, index);
+      const next = [...prefix, updated];
+      const upstream = toApiMessages(next);
+      if (upstream.length === 0) return;
+
+      const assistantId = createId();
+      const assistant: ChatMessage = {
+        id: assistantId,
+        role: "assistant",
+        content: "",
+        status: "streaming",
+        feedback: null,
+        createdAt: Date.now(),
+      };
+
+      // Replace the edited turn in place, drop every later turn, and answer
+      // again from this point. The existing chat title is intentionally kept.
+      setMessages([...next, assistant]);
+      void run({
+        chatId: activeChatId,
+        assistantId,
+        upstream,
+        userText: trimmed,
+      });
+    },
+    [activeChatId, run],
+  );
+
+  const retryFromUserMessage = useCallback(
+    (messageId: string) => {
+      // Retrying a user turn also interrupts any live stream first.
+      abortRef.current?.abort();
+      if (generatingRef.current || !activeChatId) return;
+
+      const current = messagesRef.current;
+      const index = current.findIndex((message) => message.id === messageId);
+      if (index < 0) return;
+
+      const target = current[index];
+      if (target.role !== "user" || !target.content.trim()) return;
+
+      const prefix = current.slice(0, index + 1);
+      const upstream = toApiMessages(prefix);
+      if (upstream.length === 0) return;
+
+      const assistantId = createId();
+      const assistant: ChatMessage = {
+        id: assistantId,
+        role: "assistant",
+        content: "",
+        status: "streaming",
+        feedback: null,
+        createdAt: Date.now(),
+      };
+
+      // Drop every later turn and regenerate the reply for this user message.
+      setMessages([...prefix, assistant]);
+      void run({
+        chatId: activeChatId,
+        assistantId,
+        upstream,
+        userText: target.content,
+      });
+    },
+    [activeChatId, run],
+  );
+
   const startNewChat = useCallback(() => {
     abortRef.current?.abort();
     setMessages([]);
@@ -361,6 +457,8 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
       sendMessage,
       stopGenerating,
       retryMessage,
+      editMessage,
+      retryFromUserMessage,
       startNewChat,
       renameChat,
       togglePin,
@@ -376,6 +474,8 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
       sendMessage,
       stopGenerating,
       retryMessage,
+      editMessage,
+      retryFromUserMessage,
       startNewChat,
       renameChat,
       togglePin,

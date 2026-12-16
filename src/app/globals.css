@@ -312,10 +312,39 @@ main:focus-visible,
   margin-bottom: 0;
 }
 
+/* Long URLs, table cells and list text wrap inside the thread column instead
+   of widening the page. Tables keep their own horizontal scroll wrapper. */
+.markdown p,
+.markdown li,
+.markdown a {
+  overflow-wrap: anywhere;
+}
+
+/* Table cells use break-word, not anywhere: anywhere lets auto-layout shrink
+   a column below a normal word ("Langua / ge"). Long unbreakable strings still
+   break or make the table's own wrapper scroll. */
+.markdown th,
+.markdown td {
+  overflow-wrap: break-word;
+}
+
+/* Loose-list paragraphs: the list owns the spacing, not each paragraph. */
+.markdown li > p {
+  margin-block: 0;
+}
+
+.markdown li > p + p {
+  margin-top: 8px;
+}
+
 .markdown li > ul,
 .markdown li > ol {
   margin-top: 8px;
   margin-bottom: 0;
+}
+
+.markdown ol > li::marker {
+  font-variant-numeric: tabular-nums;
 }
 
 .markdown blockquote p {
@@ -348,6 +377,7 @@ main:focus-visible,
 .hljs {
   color: var(--text);
   background: transparent;
+  font-weight: 400;
 }
 
 .hljs-keyword,
@@ -409,10 +439,12 @@ main:focus-visible,
   color: var(--syntax-keyword);
 }
 
+/* Highlight.js can emit emphasis/strong spans inside code. Code text must not
+   become bold or italic; keep the surrounding code weight/style. */
 .hljs-emphasis {
-  font-style: italic;
+  font-style: normal;
 }
 
 .hljs-strong {
-  font-weight: 600;
+  font-weight: inherit;
 }

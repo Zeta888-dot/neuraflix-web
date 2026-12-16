@@ -31,8 +31,8 @@ const LANGUAGE_LABELS: Record<string, string> = {
   ruby: "Ruby",
   sh: "Bash",
   bash: "Bash",
-  zsh: "Shell",
-  shell: "Shell",
+  zsh: "Bash",
+  shell: "Bash",
   json: "JSON",
   css: "CSS",
   scss: "SCSS",
@@ -51,10 +51,13 @@ const LANGUAGE_LABELS: Record<string, string> = {
   cpp: "C++",
   csharp: "C#",
   php: "PHP",
+  text: "Text",
+  plaintext: "Text",
+  none: "Text",
 };
 
 function languageLabel(language: string | null): string {
-  if (!language) return "text";
+  if (!language) return "Text";
   return LANGUAGE_LABELS[language.toLowerCase()] ?? language;
 }
 
@@ -120,7 +123,7 @@ export function CodeBlock({ language, code, children }: CodeBlockProps) {
         >
           <code
             dir="ltr"
-            className="hljs block font-mono text-[14px] leading-5"
+            className="hljs block font-mono text-[14px] leading-5 font-normal"
           >
             {children}
           </code>
