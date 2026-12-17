@@ -9,7 +9,7 @@ import {
 } from "@/components/icons";
 import { Menu } from "@/components/ui/Menu";
 import { MenuItem } from "@/components/ui/MenuItem";
-import type { ChatSummary } from "@/lib/mock-data";
+import type { ChatSummary } from "@/lib/storage";
 
 type ChatActionsMenuProps = {
   open: boolean;

@@ -51,7 +51,7 @@ Rules:
 ## Backend
 - Server-only env in `.env.local`: `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL` (falls back to `LLM_MODEL_CHAT` when that name is used). Never prefix with `NEXT_PUBLIC_`; the key must never reach client code or logs.
 - `POST /api/chat` validates the history, keeps the last 20 messages / 30k chars, prepends the system prompt from `src/lib/server/systemPrompt.ts`, calls the router with `stream: true`, and re-streams only `choices[0].delta.content` as `text/plain`. `reasoning_content` is ignored. `request.signal` is forwarded so Stop aborts upstream. Missing key in development falls back to `src/lib/mockStream.ts`; missing config returns 500 `{ error: "Server is not configured" }`. `cacheComponents` forbids `export const runtime`, so these routes use the default Node.js runtime.
-- `POST /api/title` makes a short non-streaming completion (`max_tokens: 20`) and returns `{ title }` after `cleanTitle`. Any failure returns 204 and the client keeps its fallback title.
+- `POST /api/title` makes a short non-streaming completion (`max_tokens: 256` because the router may spend tokens on a hidden reasoning pass before the 3–6 word title) and returns `{ title }` after `cleanTitle`. Any failure returns 204 and the client keeps its fallback title.
 - Never forward upstream error bodies/headers or log request bodies.
 
 ## Working style

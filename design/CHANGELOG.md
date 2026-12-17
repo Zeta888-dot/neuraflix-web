@@ -5,13 +5,16 @@
 **Stack:** Next.js 16 (App Router) + TypeScript + Tailwind CSS v4 (tokens via `@theme` in `src/app/globals.css`). Dark-only UI with lime accent; Inter via `next/font`, Noto Nastaliq Urdu for RTL. No UI component library; Phosphor icons only, re-exported from `src/components/icons/index.ts`. No hardcoded hex outside `globals.css`.
 
 **Routes:**
-- `/` — chat app shell (sidebar, topbar, empty state, thread, docked composer).
+- `/` — new chat (empty state) in the shared chat shell; a record is created on first send.
+- `/c/[id]` — persisted chat thread; unknown ids redirect to `/`.
 - `/dev/markdown` — dev-only markdown fixture and streaming simulator (404 in production).
 - `POST /api/chat` — OpenAI-compatible streaming proxy; validates history, keeps last 20 messages / ~30k chars, prepends `src/lib/server/systemPrompt.ts`, re-streams only `choices[0].delta.content`, forwards `request.signal`, dev-only mock fallback.
 - `POST /api/title` — short non-streaming chat title (`{ title }` after `cleanTitle`); any failure returns 204.
 
 **Main components:**
 - `src/components/chat-shell/ChatShell.tsx` — layout and composer/dock wiring.
+- `src/components/chat/ChatProvider.tsx` — chat state, streaming runs, routing sync, persistence.
+- `src/lib/storage/*` — `ChatStore` interface and IndexedDB implementation (`idb`).
 - `src/components/sidebar/*` — expanded sidebar, collapsed rail, chat list item, account row.
 - `src/components/topbar/*` — topbar, model picker, chat title menu.
 - `src/components/composer/*` — composer, attach menu.
@@ -73,3 +76,33 @@ Added hover/focus action row under user messages (`UserMessageActions`: Copy, Ed
 - The final `/dev/markdown` fixture block is intentionally unclosed, so full-fixture view ends inside an open code block; this exercises the streaming/unclosed path.
 - `AGENTS.md` Backend still says `/api/title` uses `max_tokens: 20`; the code uses 256 because hidden reasoning tokens can otherwise return empty content. Left as-is.
 - `npm run lint` and `npm run build` pass.
+
+## 2026-12-17 — Phase: Chat persistence
+
+**Changed**
+- Added IndexedDB-backed chat storage (`idb`, DB `neuraflix-chat` v1; `chats` + `messages` with a `chatId` index) behind the `ChatStore` interface (`listChats`, `getChat`, `getMessages`, `putChat`, `putMessage`, `replaceMessages`, `deleteChat`). Only `src/lib/storage/indexedDbStore.ts` imports `idb`.
+- Added shared `(chat)` layout with `/` (new chat) and `/c/[id]` (persisted thread). `/` creates a record on first send, then soft-navigates to `/c/[id]` without remounting the provider or interrupting the stream. Pages report their route id through `ChatRouteReporter`, keeping `ChatProvider`/`ChatShell` outside route Suspense. Unknown `/c/[id]` ids redirect to `/`; refresh and direct links reload from IndexedDB.
+- `ChatProvider` persists sends, assistant replies (streaming writes throttled to at most one per second, plus a final write on done/stop/error), edits, retries (including truncated history), generated titles, renames, pins, archives, deletes (chat + messages), and thumbs feedback. Loaded `streaming` messages are normalized to `stopped` with partial text kept. Runs are tracked per chat: switching chats does not interrupt them, a stream always writes to its originating chat, and deleting that chat aborts it. Only sends/edits/retries bump `updatedAt`; the sidebar sorts pinned first then `updatedAt`, and hides archived chats while keeping their records.
+- Loading shows a neutral loader (no empty-state flash). If IndexedDB is unavailable or a write fails, chat continues in memory and shows one muted notice. Removed seeded chats from `src/lib/mock-data.ts`; account data remains.
+- Corrected the `AGENTS.md` `/api/title` note to `max_tokens: 256` (with the hidden-reasoning explanation).
+- Browser-verified (all pass): refresh mid-stream keeps partial text and loads message as `stopped`; switching chats mid-stream keeps writing to the originating chat and reattaches on return; deleting the active chat returns to `/` and removes chat + messages (also verified deleting a streaming chat aborts with no orphaned rows); editing an old message then refreshing keeps the edited text and regenerated reply with later turns removed; opening an unknown `/c/` id redirects to `/`. `npm run lint` and `npm run build` pass.
+
+**Files touched**
+- `package.json`, `package-lock.json`
+- `src/lib/storage/types.ts` (new), `indexedDbStore.ts` (new), `index.ts` (new)
+- `src/app/(chat)/layout.tsx` (new), `src/app/(chat)/page.tsx` (new), `src/app/(chat)/c/[id]/page.tsx` (new)
+- `src/app/page.tsx` (deleted)
+- `src/components/chat/ChatRouteReporter.tsx` (new)
+- `src/components/chat/ChatProvider.tsx`
+- `src/components/chat-shell/ChatShell.tsx`
+- `src/components/sidebar/Sidebar.tsx`, `ChatListItem.tsx`
+- `src/components/chat/ChatActionsMenu.tsx`
+- `src/components/topbar/ChatTitleMenu.tsx`
+- `src/lib/mock-data.ts`
+- `AGENTS.md`
+- `design/CHANGELOG.md`
+
+**Known issues / notes**
+- Chats live in this browser profile's IndexedDB; clearing site data removes them. Sync, accounts, search, export, and an archived-chats view remain out of scope.
+- Under `cacheComponents`, runtime URL data must be inside `<Suspense>`; route ids are reported from pages instead of `usePathname()` in the shared shell so the provider and live streams are never remounted by route transitions.
+- IndexedDB schema is version 1; future changes must bump `DB_VERSION` and add an upgrade migration.

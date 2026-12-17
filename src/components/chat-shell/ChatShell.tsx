@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ChatProvider, useChat } from "@/components/chat/ChatProvider";
+import { useChat } from "@/components/chat/ChatProvider";
 import { ConfirmDeleteDialog } from "@/components/chat/ConfirmDeleteDialog";
 import { Thread } from "@/components/chat/Thread";
 import { Composer } from "@/components/composer/Composer";
@@ -20,14 +20,11 @@ type RenameTarget = {
 
 /**
  * App shell: sidebar (expanded + rail), topbar, empty state, thread. Chat state
- * lives in ChatProvider so the sidebar and thread share titles and actions.
+ * lives in ChatProvider, mounted once by the shared `(chat)` layout, so moving
+ * between `/` and `/c/[id]` never remounts the tree or interrupts a stream.
  */
 export function ChatShell() {
-  return (
-    <ChatProvider>
-      <ChatShellInner />
-    </ChatProvider>
-  );
+  return <ChatShellInner />;
 }
 
 function ChatShellInner() {
@@ -36,12 +33,16 @@ function ChatShellInner() {
     activeChatId,
     messages,
     isGenerating,
+    generatingChatIds,
+    isLoading,
+    storageNotice,
     sendMessage,
     stopGenerating,
     retryMessage,
     editMessage,
     retryFromUserMessage,
     startNewChat: resetChat,
+    openChat,
     renameChat,
     togglePin,
     archiveChat,
@@ -101,6 +102,13 @@ function ChatShellInner() {
     setRenaming(null);
   };
 
+  const selectChat = (chatId: string) => {
+    if (chatId === activeChatId) return;
+    setInput("");
+    setRenaming(null);
+    openChat(chatId);
+  };
+
   const submitMessage = () => {
     if (sendMessage(input)) setInput("");
   };
@@ -135,7 +143,7 @@ function ChatShellInner() {
         collapsed={sidebarCollapsed}
         chats={chats}
         activeChatId={activeChatId}
-        generatingChatId={isGenerating ? activeChatId : null}
+        generatingChatIds={generatingChatIds}
         renamingChatId={
           renaming?.source === "sidebar" ? renaming.chatId : null
         }
@@ -146,6 +154,7 @@ function ChatShellInner() {
         onSearchQueryChange={setSearchQuery}
         onToggleSidebar={toggleSidebar}
         onNewChat={startNewChat}
+        onOpenChat={selectChat}
         onRenameStart={(chatId) =>
           setRenaming({ chatId, source: "sidebar" })
         }
@@ -193,7 +202,18 @@ function ChatShellInner() {
         />
 
         <main className="relative flex min-h-0 flex-1 flex-col overflow-hidden outline-none">
-          {hasMessages ? (
+          {storageNotice ? (
+            <p
+              role="status"
+              className="shrink-0 px-4 py-1 text-center text-[12px] leading-4 text-muted"
+            >
+              Chats won&apos;t be saved on this device.
+            </p>
+          ) : null}
+
+          {isLoading ? (
+            <ChatLoading />
+          ) : hasMessages ? (
             <>
               <Thread
                 messages={messages}
@@ -236,6 +256,18 @@ function ChatShellInner() {
           onConfirm={confirmDelete}
         />
       ) : null}
+    </div>
+  );
+}
+
+function ChatLoading() {
+  return (
+    <div
+      role="status"
+      aria-label="Loading chat"
+      className="flex min-h-0 flex-1 items-center justify-center"
+    >
+      <span className="streaming-dot h-3 w-3 rounded-full bg-text" />
     </div>
   );
 }

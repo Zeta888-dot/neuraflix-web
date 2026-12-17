@@ -9,37 +9,38 @@ import {
   useRef,
   useState,
 } from "react";
-import {
-  fetchChatTitle,
-  streamChat,
-  type ChatApiMessage,
-} from "@/lib/chatApi";
+import { useRouter } from "next/navigation";
+import { fetchChatTitle, streamChat, type ChatApiMessage } from "@/lib/chatApi";
 import { cleanTitle } from "@/lib/cleanTitle";
-import { CHATS, type ChatSummary } from "@/lib/mock-data";
+import {
+  createChatStore,
+  type ChatMessage,
+  type ChatStore,
+  type ChatSummary,
+  type MessageFeedback,
+  type MessageStatus,
+} from "@/lib/storage";
 
-export type MessageStatus = "streaming" | "done" | "error" | "stopped";
-export type MessageFeedback = "up" | "down" | null;
-
-export type ChatMessage = {
-  id: string;
-  role: "user" | "assistant";
-  content: string;
-  status: MessageStatus;
-  feedback: MessageFeedback;
-  createdAt: number;
-};
+export type { ChatMessage, MessageFeedback, MessageStatus } from "@/lib/storage";
 
 type ChatContextValue = {
   chats: ChatSummary[];
   activeChatId: string | null;
   messages: ChatMessage[];
+  /** True only when the active chat is streaming. */
   isGenerating: boolean;
+  generatingChatIds: string[];
+  isLoading: boolean;
+  storageNotice: boolean;
+  /** Called by each route's reporter; keeps the shell out of route Suspense. */
+  setRouteChatId: (chatId: string | null) => void;
   sendMessage: (text: string) => boolean;
   stopGenerating: () => void;
   retryMessage: (messageId: string) => void;
   editMessage: (messageId: string, newText: string) => void;
   retryFromUserMessage: (messageId: string) => void;
   startNewChat: () => void;
+  openChat: (chatId: string) => void;
   renameChat: (chatId: string, title: string) => void;
   togglePin: (chatId: string) => void;
   archiveChat: (chatId: string) => void;
@@ -52,6 +53,10 @@ type RunOptions = {
   assistantId: string;
   upstream: ChatApiMessage[];
   userText: string;
+};
+
+type ChatProviderProps = {
+  children: React.ReactNode;
 };
 
 const ChatContext = createContext<ChatContextValue | null>(null);
@@ -67,43 +72,271 @@ function createId(): string {
 function toApiMessages(messages: ChatMessage[]): ChatApiMessage[] {
   return messages
     .filter(
-      (message) => message.status !== "error" && message.content.trim().length > 0,
+      (message) =>
+        message.status !== "error" && message.content.trim().length > 0,
     )
     .map((message) => ({ role: message.role, content: message.content }));
 }
 
-export function ChatProvider({ children }: { children: React.ReactNode }) {
-  const [chats, setChats] = useState<ChatSummary[]>(() =>
-    CHATS.map((chat) => ({ ...chat, title: cleanTitle(chat.title) })),
-  );
-  const [activeChatId, setActiveChatId] = useState<string | null>(null);
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const [isGenerating, setIsGenerating] = useState(false);
+/** Strictly increasing timestamp, so user + assistant rows keep their order. */
+function nextTimestamp(previous?: number): number {
+  return Math.max(Date.now(), (previous ?? 0) + 1);
+}
 
-  const abortRef = useRef<AbortController | null>(null);
-  const generatingRef = useRef(false);
-  const titledChatsRef = useRef<Set<string>>(new Set());
-  const messagesRef = useRef<ChatMessage[]>([]);
+export function ChatProvider({ children }: ChatProviderProps) {
+  const router = useRouter();
+
+  const [chats, setChats] = useState<ChatSummary[]>([]);
+  const [activeChatId, setActiveChatId] = useState<string | null>(null);
+  const [messagesByChat, setMessagesByChat] = useState<
+    Record<string, ChatMessage[]>
+  >({});
+  const [generatingChatIds, setGeneratingChatIds] = useState<string[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [storageNotice, setStorageNotice] = useState(false);
+  const [ready, setReady] = useState(false);
+  /** undefined until the current route reports its id. */
+  const [routeChatId, setRouteChatId] = useState<string | null | undefined>(
+    undefined,
+  );
+
+  const storeRef = useRef<ChatStore | null>(null);
+  const storeBrokenRef = useRef(false);
+  const chatsRef = useRef<ChatSummary[]>([]);
+  const activeChatIdRef = useRef<string | null>(null);
+  const messagesRef = useRef<Record<string, ChatMessage[]>>({});
+  const runsRef = useRef<Map<string, AbortController>>(new Map());
+  const titleRequestedRef = useRef<Set<string>>(new Set());
+  const routeSeqRef = useRef(0);
+
+  const markStorageBroken = useCallback(() => {
+    storeBrokenRef.current = true;
+    setStorageNotice(true);
+  }, []);
+
+  const getStore = useCallback((): ChatStore | null => {
+    if (storeBrokenRef.current) return null;
+    if (!storeRef.current) {
+      try {
+        storeRef.current = createChatStore();
+      } catch {
+        markStorageBroken();
+        return null;
+      }
+    }
+    return storeRef.current;
+  }, [markStorageBroken]);
+
+  const persist = useCallback(
+    async (operation: (store: ChatStore) => Promise<void>) => {
+      const store = getStore();
+      if (!store) return;
+      try {
+        await operation(store);
+      } catch {
+        markStorageBroken();
+      }
+    },
+    [getStore, markStorageBroken],
+  );
+
+  const commitChats = useCallback(
+    (updater: (current: ChatSummary[]) => ChatSummary[]) => {
+      const next = updater(chatsRef.current);
+      chatsRef.current = next;
+      setChats(next);
+    },
+    [],
+  );
+
+  const commitActiveChat = useCallback((chatId: string | null) => {
+    activeChatIdRef.current = chatId;
+    setActiveChatId(chatId);
+  }, []);
+
+  const commitMessages = useCallback(
+    (chatId: string, updater: (current: ChatMessage[]) => ChatMessage[]) => {
+      const nextMessages = updater(messagesRef.current[chatId] ?? []);
+      const next = { ...messagesRef.current, [chatId]: nextMessages };
+      messagesRef.current = next;
+      setMessagesByChat(next);
+    },
+    [],
+  );
+
+  const bumpChatUpdatedAt = useCallback(
+    (chatId: string) => {
+      const chat = chatsRef.current.find((item) => item.id === chatId);
+      if (!chat) return;
+      const updated = { ...chat, updatedAt: nextTimestamp(chat.updatedAt) };
+      commitChats((current) =>
+        current.map((item) => (item.id === chatId ? updated : item)),
+      );
+      void persist((store) => store.putChat(updated));
+    },
+    [commitChats, persist],
+  );
+
+  /**
+   * Loads chats once, then mirrors the URL into the active chat. Navigating
+   * between `/` and `/c/[id]` keeps this provider mounted, so a live stream is
+   * never interrupted by a route change.
+   */
+  useEffect(() => {
+    let cancelled = false;
+
+    const load = async () => {
+      const store = getStore();
+      let loaded: ChatSummary[] = [];
+      if (store) {
+        try {
+          loaded = await store.listChats();
+        } catch {
+          markStorageBroken();
+        }
+      }
+      if (cancelled) return;
+      chatsRef.current = loaded;
+      setChats(loaded);
+      setReady(true);
+    };
+
+    void load();
+    return () => {
+      cancelled = true;
+    };
+  }, [getStore, markStorageBroken]);
+
+  const syncRoute = useCallback(
+    async (chatId: string | null) => {
+      const seq = ++routeSeqRef.current;
+
+      if (chatId !== null) {
+        const known = chatsRef.current.some((chat) => chat.id === chatId);
+        if (!known) {
+          commitActiveChat(null);
+          setRouteChatId(null);
+          setIsLoading(true);
+          router.replace("/");
+          return;
+        }
+      }
+
+      if (chatId === activeChatIdRef.current) {
+        if (chatId === null || messagesRef.current[chatId]) {
+          setIsLoading(false);
+          return;
+        }
+      }
+
+      if (chatId === null) {
+        commitActiveChat(null);
+        setIsLoading(false);
+        return;
+      }
+
+      commitActiveChat(chatId);
+
+      if (messagesRef.current[chatId]) {
+        setIsLoading(false);
+        return;
+      }
+
+      setIsLoading(true);
+      const store = getStore();
+      let loaded: ChatMessage[] = [];
+
+      if (store) {
+        try {
+          loaded = await store.getMessages(chatId);
+          let changed = false;
+          loaded = loaded.map((message) => {
+            if (message.status !== "streaming") return message;
+            changed = true;
+            return { ...message, status: "stopped" as const };
+          });
+          if (changed) {
+            void persist((s) => s.replaceMessages(chatId, loaded));
+          }
+        } catch {
+          markStorageBroken();
+        }
+      }
+
+      // A newer navigation won; discard this result.
+      if (seq !== routeSeqRef.current) return;
+
+      const next = { ...messagesRef.current, [chatId]: loaded };
+      messagesRef.current = next;
+      setMessagesByChat(next);
+      setIsLoading(false);
+    },
+    [
+      commitActiveChat,
+      getStore,
+      markStorageBroken,
+      persist,
+      router,
+      setRouteChatId,
+    ],
+  );
 
   useEffect(() => {
-    messagesRef.current = messages;
-  }, [messages]);
+    if (!ready || routeChatId === undefined) return;
+    // Defer past the effect so state only updates from an async callback.
+    const timer = window.setTimeout(() => {
+      void syncRoute(routeChatId);
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [ready, routeChatId, syncRoute]);
 
   const run = useCallback(
     async ({ chatId, assistantId, upstream, userText }: RunOptions) => {
+      if (runsRef.current.has(chatId)) return;
+
       const controller = new AbortController();
-      abortRef.current = controller;
-      generatingRef.current = true;
-      setIsGenerating(true);
+      runsRef.current.set(chatId, controller);
+      setGeneratingChatIds(Array.from(runsRef.current.keys()));
+
+      const chatExists = () =>
+        chatsRef.current.some((chat) => chat.id === chatId);
+      const getAssistant = () =>
+        (messagesRef.current[chatId] ?? []).find(
+          (message) => message.id === assistantId,
+        );
 
       let fullText = "";
       let failed = false;
       let aborted = false;
-
-      // Batch streamed chunks to one React update per animation frame so long
-      // answers do not re-render markdown on every token.
       let pending = "";
       let frame: number | null = null;
+      let saveTimer: number | null = null;
+      let lastSave = Date.now();
+
+      const saveAssistant = () => {
+        if (!chatExists()) return;
+        const assistant = getAssistant();
+        if (!assistant) return;
+        void persist((store) => store.putMessage(chatId, assistant));
+      };
+
+      // Streaming writes are throttled to at most one per second; the final
+      // status always gets its own save below.
+      const scheduleSave = () => {
+        const elapsed = Date.now() - lastSave;
+        if (elapsed >= 1000) {
+          lastSave = Date.now();
+          saveAssistant();
+          return;
+        }
+        if (saveTimer === null) {
+          saveTimer = window.setTimeout(() => {
+            saveTimer = null;
+            lastSave = Date.now();
+            saveAssistant();
+          }, 1000 - elapsed);
+        }
+      };
 
       const flush = () => {
         frame = null;
@@ -111,8 +344,9 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
         const text = pending;
         pending = "";
         fullText += text;
-        setMessages((current) =>
-          current.map((message) =>
+        if (!chatExists()) return;
+        commitMessages(chatId, (messages) =>
+          messages.map((message) =>
             message.id === assistantId
               ? { ...message, content: message.content + text }
               : message,
@@ -137,6 +371,7 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
         })) {
           pending += chunk;
           schedule();
+          scheduleSave();
         }
       } catch {
         if (controller.signal.aborted) {
@@ -151,12 +386,19 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
         }
         flush();
 
-        if (abortRef.current === controller) {
-          abortRef.current = null;
-          generatingRef.current = false;
-          setIsGenerating(false);
+        if (saveTimer !== null) {
+          window.clearTimeout(saveTimer);
+          saveTimer = null;
+        }
+
+        // Edit / retry / delete may have replaced this run already.
+        if (runsRef.current.get(chatId) === controller) {
+          runsRef.current.delete(chatId);
+          setGeneratingChatIds(Array.from(runsRef.current.keys()));
         }
       }
+
+      if (!chatExists()) return;
 
       // An empty completion (e.g. reasoning-only) should be retryable, not blank.
       if (!aborted && !failed && fullText.trim().length === 0) {
@@ -169,48 +411,66 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
           ? "error"
           : "done";
 
-      setMessages((current) =>
-        current.map((message) =>
+      commitMessages(chatId, (messages) =>
+        messages.map((message) =>
           message.id === assistantId
             ? { ...message, status: nextStatus }
             : message,
         ),
       );
 
+      const assistant = getAssistant();
+      if (assistant) {
+        void persist((store) => store.putMessage(chatId, assistant));
+      }
+
       if (
         !failed &&
         !aborted &&
         fullText.trim().length > 0 &&
-        !titledChatsRef.current.has(chatId)
+        !titleRequestedRef.current.has(chatId)
       ) {
-        titledChatsRef.current.add(chatId);
+        titleRequestedRef.current.add(chatId);
         const generated = await fetchChatTitle(userText, fullText);
         const title = generated ? cleanTitle(generated) : "";
-        const firstUser = messagesRef.current.find(
+        if (!title || !chatExists()) return;
+
+        const firstUser = (messagesRef.current[chatId] ?? []).find(
           (message) => message.role === "user",
         );
+        // Do not let a slow title request overwrite an edited first message.
+        if (firstUser?.content.trim() !== userText.trim()) return;
 
-        // Do not let a slow title request overwrite a title after the first
-        // user message has been edited.
-        if (title && firstUser?.content.trim() === userText.trim()) {
-          setChats((current) =>
-            current.map((chat) =>
-              chat.id === chatId ? { ...chat, title } : chat,
-            ),
-          );
-        }
+        const chat = chatsRef.current.find((item) => item.id === chatId);
+        if (!chat) return;
+        const updated = { ...chat, title };
+        commitChats((current) =>
+          current.map((item) => (item.id === chatId ? updated : item)),
+        );
+        void persist((store) => store.putChat(updated));
       }
     },
-    [],
+    [commitChats, commitMessages, persist],
   );
 
   const sendMessage = useCallback(
     (text: string) => {
       const trimmed = text.trim();
-      if (!trimmed || generatingRef.current) return false;
+      if (!trimmed) return false;
 
-      const isNewChat = activeChatId === null;
-      const chatId = activeChatId ?? createId();
+      const currentActiveId = activeChatIdRef.current;
+      const isNewChat = currentActiveId === null;
+      const chatId = currentActiveId ?? createId();
+
+      if (runsRef.current.has(chatId)) return false;
+
+      const existing = chatsRef.current.find((chat) => chat.id === chatId);
+      if (!isNewChat && !existing) return false;
+
+      const currentMessages = messagesRef.current[chatId] ?? [];
+      const lastMessage = currentMessages[currentMessages.length - 1];
+      const userCreatedAt = nextTimestamp(lastMessage?.createdAt);
+      const assistantCreatedAt = userCreatedAt + 1;
       const assistantId = createId();
       const now = Date.now();
 
@@ -220,7 +480,7 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
         content: trimmed,
         status: "done",
         feedback: null,
-        createdAt: now,
+        createdAt: userCreatedAt,
       };
       const assistantMessage: ChatMessage = {
         id: assistantId,
@@ -228,49 +488,71 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
         content: "",
         status: "streaming",
         feedback: null,
-        createdAt: now,
+        createdAt: assistantCreatedAt,
       };
-      const userApiMessage: ChatApiMessage = { role: "user", content: trimmed };
-
-      const upstream = [...toApiMessages(messages), userApiMessage];
+      const upstream = [
+        ...toApiMessages(currentMessages),
+        { role: "user" as const, content: trimmed },
+      ];
 
       if (isNewChat) {
         const fallbackTitle = cleanTitle(trimmed) || "New chat";
-        setChats((current) => [
-          {
-            id: chatId,
-            title: fallbackTitle,
-            pinned: false,
-            archived: false,
-          },
-          ...current,
-        ]);
-        setActiveChatId(chatId);
+        const chat: ChatSummary = {
+          id: chatId,
+          title: fallbackTitle,
+          pinned: false,
+          archived: false,
+          createdAt: now,
+          updatedAt: now,
+        };
+        commitChats((current) => [chat, ...current]);
+        void persist((store) => store.putChat(chat));
+        commitActiveChat(chatId);
+        setRouteChatId(chatId);
+        if (routeChatId !== chatId) router.replace(`/c/${chatId}`);
+      } else if (existing) {
+        const updated = { ...existing, updatedAt: nextTimestamp(existing.updatedAt) };
+        commitChats((current) =>
+          current.map((chat) => (chat.id === chatId ? updated : chat)),
+        );
+        void persist((store) => store.putChat(updated));
       }
 
-      setMessages((current) => [...current, userMessage, assistantMessage]);
+      const nextMessages = [...currentMessages, userMessage, assistantMessage];
+      commitMessages(chatId, () => nextMessages);
+      void persist((store) => store.replaceMessages(chatId, nextMessages));
 
       void run({ chatId, assistantId, upstream, userText: trimmed });
       return true;
     },
-    [activeChatId, messages, run],
+    [
+      commitActiveChat,
+      commitChats,
+      commitMessages,
+      persist,
+      routeChatId,
+      router,
+      run,
+      setRouteChatId,
+    ],
   );
 
   const stopGenerating = useCallback(() => {
-    abortRef.current?.abort();
+    const chatId = activeChatIdRef.current;
+    if (chatId) runsRef.current.get(chatId)?.abort();
   }, []);
 
   const retryMessage = useCallback(
     (messageId: string) => {
-      if (generatingRef.current) return;
+      const chatId = activeChatIdRef.current;
+      if (!chatId || runsRef.current.has(chatId)) return;
 
-      const current = messagesRef.current;
+      const current = messagesRef.current[chatId] ?? [];
       const index = current.findIndex((message) => message.id === messageId);
       if (index < 0) return;
 
       const target = current[index];
       if (target.role !== "assistant" || target.status === "streaming") return;
-      if (!activeChatId) return;
 
       let userIndex = index - 1;
       while (userIndex >= 0 && current[userIndex].role !== "user") {
@@ -280,34 +562,45 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
 
       const upstream = toApiMessages(current.slice(0, userIndex + 1));
       const userText = current[userIndex].content;
+      const createdAt = nextTimestamp(current[index - 1]?.createdAt);
 
       // Regenerate in place; later turns are invalidated by the new answer.
-      setMessages([
+      const nextMessages = [
         ...current.slice(0, index),
         {
           ...target,
           content: "",
-          status: "streaming",
+          status: "streaming" as const,
           feedback: null,
-          createdAt: Date.now(),
+          createdAt,
         },
-      ]);
+      ];
 
-      void run({ chatId: activeChatId, assistantId: messageId, upstream, userText });
+      commitMessages(chatId, () => nextMessages);
+      bumpChatUpdatedAt(chatId);
+      void persist((store) => store.replaceMessages(chatId, nextMessages));
+      void run({ chatId, assistantId: messageId, upstream, userText });
     },
-    [activeChatId, run],
+    [bumpChatUpdatedAt, commitMessages, persist, run],
   );
 
   const editMessage = useCallback(
     (messageId: string, rawText: string) => {
-      // Editing always interrupts any live stream first.
-      abortRef.current?.abort();
-      if (generatingRef.current || !activeChatId) return;
+      const chatId = activeChatIdRef.current;
+      if (!chatId) return;
+
+      // Editing always interrupts the stream for this chat, then regenerates.
+      const controller = runsRef.current.get(chatId);
+      if (controller) {
+        controller.abort();
+        runsRef.current.delete(chatId);
+        setGeneratingChatIds(Array.from(runsRef.current.keys()));
+      }
 
       const trimmed = rawText.trim();
       if (!trimmed) return;
 
-      const current = messagesRef.current;
+      const current = messagesRef.current[chatId] ?? [];
       const index = current.findIndex((message) => message.id === messageId);
       if (index < 0) return;
 
@@ -320,9 +613,8 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
         status: "done",
         feedback: null,
       };
-      const prefix = current.slice(0, index);
-      const next = [...prefix, updated];
-      const upstream = toApiMessages(next);
+      const prefix = [...current.slice(0, index), updated];
+      const upstream = toApiMessages(prefix);
       if (upstream.length === 0) return;
 
       const assistantId = createId();
@@ -332,29 +624,31 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
         content: "",
         status: "streaming",
         feedback: null,
-        createdAt: Date.now(),
+        createdAt: nextTimestamp(updated.createdAt),
       };
+      const nextMessages = [...prefix, assistant];
 
-      // Replace the edited turn in place, drop every later turn, and answer
-      // again from this point. The existing chat title is intentionally kept.
-      setMessages([...next, assistant]);
-      void run({
-        chatId: activeChatId,
-        assistantId,
-        upstream,
-        userText: trimmed,
-      });
+      commitMessages(chatId, () => nextMessages);
+      bumpChatUpdatedAt(chatId);
+      void persist((store) => store.replaceMessages(chatId, nextMessages));
+      void run({ chatId, assistantId, upstream, userText: trimmed });
     },
-    [activeChatId, run],
+    [bumpChatUpdatedAt, commitMessages, persist, run],
   );
 
   const retryFromUserMessage = useCallback(
     (messageId: string) => {
-      // Retrying a user turn also interrupts any live stream first.
-      abortRef.current?.abort();
-      if (generatingRef.current || !activeChatId) return;
+      const chatId = activeChatIdRef.current;
+      if (!chatId) return;
 
-      const current = messagesRef.current;
+      const controller = runsRef.current.get(chatId);
+      if (controller) {
+        controller.abort();
+        runsRef.current.delete(chatId);
+        setGeneratingChatIds(Array.from(runsRef.current.keys()));
+      }
+
+      const current = messagesRef.current[chatId] ?? [];
       const index = current.findIndex((message) => message.id === messageId);
       if (index < 0) return;
 
@@ -372,94 +666,187 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
         content: "",
         status: "streaming",
         feedback: null,
-        createdAt: Date.now(),
+        createdAt: nextTimestamp(target.createdAt),
       };
+      const nextMessages = [...prefix, assistant];
 
-      // Drop every later turn and regenerate the reply for this user message.
-      setMessages([...prefix, assistant]);
+      commitMessages(chatId, () => nextMessages);
+      bumpChatUpdatedAt(chatId);
+      void persist((store) => store.replaceMessages(chatId, nextMessages));
       void run({
-        chatId: activeChatId,
+        chatId,
         assistantId,
         upstream,
         userText: target.content,
       });
     },
-    [activeChatId, run],
+    [bumpChatUpdatedAt, commitMessages, persist, run],
   );
 
   const startNewChat = useCallback(() => {
-    abortRef.current?.abort();
-    setMessages([]);
-    setActiveChatId(null);
-  }, []);
+    commitActiveChat(null);
+    setRouteChatId(null);
+    setIsLoading(false);
+    if (routeChatId !== null) router.push("/");
+  }, [commitActiveChat, routeChatId, router, setRouteChatId]);
 
-  const renameChat = useCallback((chatId: string, rawTitle: string) => {
-    const title = cleanTitle(rawTitle);
-    if (!title) return;
-    setChats((current) =>
-      current.map((chat) => (chat.id === chatId ? { ...chat, title } : chat)),
-    );
-  }, []);
+  const openChat = useCallback(
+    (chatId: string) => {
+      if (chatId === activeChatIdRef.current && routeChatId === chatId) return;
 
-  const togglePin = useCallback((chatId: string) => {
-    setChats((current) =>
-      current.map((chat) =>
-        chat.id === chatId ? { ...chat, pinned: !chat.pinned } : chat,
-      ),
-    );
-  }, []);
+      if (routeChatId === chatId) {
+        void syncRoute(chatId);
+        return;
+      }
+
+      commitActiveChat(chatId);
+      setRouteChatId(chatId);
+      if (!messagesRef.current[chatId]) setIsLoading(true);
+      router.push(`/c/${chatId}`);
+    },
+    [commitActiveChat, routeChatId, router, setRouteChatId, syncRoute],
+  );
+
+  const renameChat = useCallback(
+    (chatId: string, rawTitle: string) => {
+      const title = cleanTitle(rawTitle);
+      if (!title) return;
+
+      const chat = chatsRef.current.find((item) => item.id === chatId);
+      if (!chat || chat.title === title) return;
+
+      const updated = { ...chat, title };
+      commitChats((current) =>
+        current.map((item) => (item.id === chatId ? updated : item)),
+      );
+      void persist((store) => store.putChat(updated));
+    },
+    [commitChats, persist],
+  );
+
+  const togglePin = useCallback(
+    (chatId: string) => {
+      const chat = chatsRef.current.find((item) => item.id === chatId);
+      if (!chat) return;
+
+      const updated = { ...chat, pinned: !chat.pinned };
+      commitChats((current) =>
+        current.map((item) => (item.id === chatId ? updated : item)),
+      );
+      void persist((store) => store.putChat(updated));
+    },
+    [commitChats, persist],
+  );
 
   const archiveChat = useCallback(
     (chatId: string) => {
-      setChats((current) =>
-        current.map((chat) =>
-          chat.id === chatId ? { ...chat, archived: true } : chat,
-        ),
+      const chat = chatsRef.current.find((item) => item.id === chatId);
+      if (!chat) return;
+
+      const updated = { ...chat, archived: true };
+      commitChats((current) =>
+        current.map((item) => (item.id === chatId ? updated : item)),
       );
-      if (activeChatId === chatId) {
-        abortRef.current?.abort();
-        setMessages([]);
-        setActiveChatId(null);
+      void persist((store) => store.putChat(updated));
+
+      // Archiving keeps the record and any live stream; only deletion aborts.
+      if (activeChatIdRef.current === chatId) {
+        commitActiveChat(null);
+        setRouteChatId(null);
+        setIsLoading(false);
+        router.replace("/");
       }
     },
-    [activeChatId],
+    [commitActiveChat, commitChats, persist, router, setRouteChatId],
   );
 
   const deleteChat = useCallback(
     (chatId: string) => {
-      setChats((current) => current.filter((chat) => chat.id !== chatId));
-      if (activeChatId === chatId) {
-        abortRef.current?.abort();
-        setMessages([]);
-        setActiveChatId(null);
+      const exists = chatsRef.current.some((chat) => chat.id === chatId);
+      if (!exists) return;
+
+      // Remove from memory first so the aborted run cannot write it back.
+      commitChats((current) => current.filter((chat) => chat.id !== chatId));
+
+      const controller = runsRef.current.get(chatId);
+      if (controller) {
+        controller.abort();
+        runsRef.current.delete(chatId);
+        setGeneratingChatIds(Array.from(runsRef.current.keys()));
+      }
+
+      const nextMessages = { ...messagesRef.current };
+      delete nextMessages[chatId];
+      messagesRef.current = nextMessages;
+      setMessagesByChat(nextMessages);
+
+      void persist((store) => store.deleteChat(chatId));
+
+      if (activeChatIdRef.current === chatId) {
+        commitActiveChat(null);
+        setRouteChatId(null);
+        setIsLoading(false);
+        router.replace("/");
       }
     },
-    [activeChatId],
+    [commitActiveChat, commitChats, persist, router, setRouteChatId],
   );
 
   const setFeedback = useCallback(
     (messageId: string, feedback: MessageFeedback) => {
-      setMessages((current) =>
-        current.map((message) =>
-          message.id === messageId ? { ...message, feedback } : message,
+      const chatId = activeChatIdRef.current;
+      if (!chatId) return;
+
+      const current = messagesRef.current[chatId] ?? [];
+      const target = current.find((message) => message.id === messageId);
+      if (!target) return;
+
+      const updated: ChatMessage = { ...target, feedback };
+      commitMessages(chatId, (messages) =>
+        messages.map((message) =>
+          message.id === messageId ? updated : message,
         ),
       );
+      void persist((store) => store.putMessage(chatId, updated));
     },
-    [],
+    [commitMessages, persist],
   );
+
+  const sortedChats = useMemo(
+    () =>
+      [...chats].sort(
+        (a, b) =>
+          Number(b.pinned) - Number(a.pinned) || b.updatedAt - a.updatedAt,
+      ),
+    [chats],
+  );
+
+  const messages = useMemo(
+    () => (activeChatId ? (messagesByChat[activeChatId] ?? []) : []),
+    [activeChatId, messagesByChat],
+  );
+
+  const isGenerating = activeChatId
+    ? generatingChatIds.includes(activeChatId)
+    : false;
 
   const value = useMemo<ChatContextValue>(
     () => ({
-      chats,
+      chats: sortedChats,
       activeChatId,
       messages,
       isGenerating,
+      generatingChatIds,
+      isLoading,
+      storageNotice,
+      setRouteChatId,
       sendMessage,
       stopGenerating,
       retryMessage,
       editMessage,
       retryFromUserMessage,
       startNewChat,
+      openChat,
       renameChat,
       togglePin,
       archiveChat,
@@ -467,16 +854,21 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
       setFeedback,
     }),
     [
-      chats,
+      sortedChats,
       activeChatId,
       messages,
       isGenerating,
+      generatingChatIds,
+      isLoading,
+      storageNotice,
+      setRouteChatId,
       sendMessage,
       stopGenerating,
       retryMessage,
       editMessage,
       retryFromUserMessage,
       startNewChat,
+      openChat,
       renameChat,
       togglePin,
       archiveChat,

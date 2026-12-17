@@ -5,7 +5,7 @@ import { DotsThree } from "@/components/icons";
 import { ChatActionsMenu } from "@/components/chat/ChatActionsMenu";
 import { RenameInput } from "@/components/ui/RenameInput";
 import { cn } from "@/lib/cn";
-import type { ChatSummary } from "@/lib/mock-data";
+import type { ChatSummary } from "@/lib/storage";
 
 type ChatListItemProps = {
   chat: ChatSummary;
@@ -13,6 +13,7 @@ type ChatListItemProps = {
   /** Active chat is currently streaming an answer. */
   generating?: boolean;
   renaming?: boolean;
+  onOpen: (chatId: string) => void;
   onRenameStart: (chatId: string) => void;
   onRenameCommit: (chatId: string, title: string) => void;
   onRenameCancel: () => void;
@@ -32,6 +33,7 @@ export function ChatListItem({
   active = false,
   generating = false,
   renaming = false,
+  onOpen,
   onRenameStart,
   onRenameCommit,
   onRenameCancel,
@@ -61,6 +63,7 @@ export function ChatListItem({
           <button
             type="button"
             aria-current={active ? "page" : undefined}
+            onClick={() => onOpen(chat.id)}
             className={cn(
               "flex h-9 w-full items-center rounded-[10px] px-2.5 text-left transition-colors duration-100",
               active ? "bg-white/10" : "hover:bg-white/5 active:bg-white/10",

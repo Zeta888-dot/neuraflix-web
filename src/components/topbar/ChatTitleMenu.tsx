@@ -4,7 +4,7 @@ import { useRef, useState } from "react";
 import { CaretDown } from "@/components/icons";
 import { ChatActionsMenu } from "@/components/chat/ChatActionsMenu";
 import { RenameInput } from "@/components/ui/RenameInput";
-import type { ChatSummary } from "@/lib/mock-data";
+import type { ChatSummary } from "@/lib/storage";
 
 type ChatTitleMenuProps = {
   chat: ChatSummary;

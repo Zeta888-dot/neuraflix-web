@@ -5,7 +5,8 @@ import { NeuraFlixLogo } from "@/components/brand/NeuraFlixLogo";
 import { MagnifyingGlass, NotePencil, SidebarSimple, X } from "@/components/icons";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { cn } from "@/lib/cn";
-import type { Account, ChatSummary } from "@/lib/mock-data";
+import type { Account } from "@/lib/mock-data";
+import type { ChatSummary } from "@/lib/storage";
 import { AccountRow } from "./AccountRow";
 import { ChatListItem } from "./ChatListItem";
 import { SidebarRail } from "./SidebarRail";
@@ -14,7 +15,7 @@ type SidebarProps = {
   collapsed: boolean;
   chats: ChatSummary[];
   activeChatId: string | null;
-  generatingChatId: string | null;
+  generatingChatIds: string[];
   renamingChatId: string | null;
   account: Account;
   searchOpen: boolean;
@@ -23,6 +24,7 @@ type SidebarProps = {
   onSearchQueryChange: (query: string) => void;
   onToggleSidebar: () => void;
   onNewChat: () => void;
+  onOpenChat: (chatId: string) => void;
   onRenameStart: (chatId: string) => void;
   onRenameCommit: (chatId: string, title: string) => void;
   onRenameCancel: () => void;
@@ -35,7 +37,7 @@ export function Sidebar({
   collapsed,
   chats,
   activeChatId,
-  generatingChatId,
+  generatingChatIds,
   renamingChatId,
   account,
   searchOpen,
@@ -44,6 +46,7 @@ export function Sidebar({
   onSearchQueryChange,
   onToggleSidebar,
   onNewChat,
+  onOpenChat,
   onRenameStart,
   onRenameCommit,
   onRenameCancel,
@@ -56,7 +59,8 @@ export function Sidebar({
     .filter((chat) => !chat.archived)
     .filter((chat) => !query || chat.title.toLowerCase().includes(query))
     .sort(
-      (a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)),
+      (a, b) =>
+        Number(b.pinned) - Number(a.pinned) || b.updatedAt - a.updatedAt,
     );
 
   const openSearch = () => {
@@ -153,8 +157,9 @@ export function Sidebar({
                     key={chat.id}
                     chat={chat}
                     active={chat.id === activeChatId}
-                    generating={chat.id === generatingChatId}
+                    generating={generatingChatIds.includes(chat.id)}
                     renaming={chat.id === renamingChatId}
+                    onOpen={onOpenChat}
                     onRenameStart={onRenameStart}
                     onRenameCommit={onRenameCommit}
                     onRenameCancel={onRenameCancel}
