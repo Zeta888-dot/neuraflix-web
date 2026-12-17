@@ -12,6 +12,8 @@ import { ChatListItem } from "./ChatListItem";
 import { SidebarRail } from "./SidebarRail";
 
 type SidebarProps = {
+  /** Desktop can collapse to the icon rail; the mobile drawer is always expanded. */
+  variant?: "desktop" | "drawer";
   collapsed: boolean;
   chats: ChatSummary[];
   activeChatId: string | null;
@@ -34,6 +36,7 @@ type SidebarProps = {
 };
 
 export function Sidebar({
+  variant = "desktop",
   collapsed,
   chats,
   activeChatId,
@@ -54,6 +57,9 @@ export function Sidebar({
   onArchive,
   onDelete,
 }: SidebarProps) {
+  const isDrawer = variant === "drawer";
+  const showRail = !isDrawer && collapsed;
+
   const query = searchQuery.trim().toLowerCase();
   const visibleChats = chats
     .filter((chat) => !chat.archived)
@@ -75,14 +81,26 @@ export function Sidebar({
     searchButtonRef.current?.focus();
   };
 
+  const toggleLabel = isDrawer ? "Close sidebar" : "Toggle sidebar";
+
   return (
     <aside
       className={cn(
-        "relative z-30 flex h-full shrink-0 flex-col overflow-hidden border-r border-border bg-bg transition-[width] duration-200 ease-out",
-        collapsed ? "w-[var(--rail-w)]" : "w-[var(--sidebar-w)]",
+        "relative flex h-full shrink-0 flex-col overflow-hidden border-r border-border bg-bg",
+        isDrawer
+          ? "w-[min(340px,calc(100vw-56px))] shadow-2xl"
+          : cn(
+              "z-30 transition-[width] duration-200 ease-out max-md:hidden",
+              collapsed ? "w-[var(--rail-w)]" : "w-[var(--sidebar-w)]",
+            ),
       )}
+      style={
+        isDrawer
+          ? { paddingLeft: "env(safe-area-inset-left, 0px)" }
+          : undefined
+      }
     >
-      {collapsed ? (
+      {showRail ? (
         <SidebarRail
           account={account}
           onNewChat={onNewChat}
@@ -91,8 +109,14 @@ export function Sidebar({
         />
       ) : (
         <>
-          {/* Header — 56px */}
-          <div className="flex h-14 shrink-0 items-center justify-between pr-2 pl-3">
+          {/* Header — 56px (+ safe area in standalone / iOS) */}
+          <div
+            className="flex h-14 shrink-0 items-center justify-between pr-2 pl-3"
+            style={{
+              height: "calc(3.5rem + env(safe-area-inset-top, 0px))",
+              paddingTop: "env(safe-area-inset-top, 0px)",
+            }}
+          >
             <NeuraFlixLogo />
             <div className="flex items-center gap-1">
               <Tooltip label="Search chats" side="bottom">
@@ -110,14 +134,18 @@ export function Sidebar({
                   <MagnifyingGlass size={20} />
                 </button>
               </Tooltip>
-              <Tooltip label="Toggle sidebar" kbd="Ctrl+Shift+S" side="bottom">
+              <Tooltip
+                label={toggleLabel}
+                kbd={isDrawer ? undefined : "Ctrl+Shift+S"}
+                side="bottom"
+              >
                 <button
                   type="button"
-                  aria-label="Toggle sidebar"
+                  aria-label={toggleLabel}
                   onClick={onToggleSidebar}
                   className="inline-flex h-9 w-9 items-center justify-center rounded-[8px] text-text transition-colors duration-100 hover:bg-white/5 active:bg-white/10"
                 >
-                  <SidebarSimple size={20} />
+                  {isDrawer ? <X size={20} /> : <SidebarSimple size={20} />}
                 </button>
               </Tooltip>
             </div>
@@ -182,7 +210,12 @@ export function Sidebar({
           </div>
 
           {/* Footer */}
-          <div className="shrink-0 p-2">
+          <div
+            className="shrink-0 p-2"
+            style={{
+              paddingBottom: "calc(0.5rem + env(safe-area-inset-bottom, 0px))",
+            }}
+          >
             <AccountRow account={account} />
           </div>
         </>
@@ -202,7 +235,7 @@ function SearchField({
 }) {
   return (
     <div className="px-2 pb-2">
-      <div className="flex h-9 items-center gap-2 rounded-[10px] border border-border bg-surface px-2.5 focus-within:border-border-strong">
+      <div className="flex h-9 items-center gap-2 rounded-[10px] border border-border bg-surface px-2.5 focus-within:border-border-strong max-md:h-11">
         <MagnifyingGlass size={18} className="shrink-0 text-muted" />
         <input
           autoFocus
@@ -218,13 +251,13 @@ function SearchField({
               onClose();
             }
           }}
-          className="min-w-0 flex-1 bg-transparent text-[15px] leading-5 text-text outline-none placeholder:text-muted/70 focus-visible:outline-none"
+          className="min-w-0 flex-1 bg-transparent text-[15px] leading-5 text-text outline-none placeholder:text-muted/70 focus-visible:outline-none max-md:text-[16px]"
         />
         <button
           type="button"
           aria-label="Close search"
           onClick={onClose}
-          className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-[6px] text-muted transition-colors duration-100 hover:bg-white/10 hover:text-text"
+          className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-[6px] text-muted transition-colors duration-100 hover:bg-white/10 hover:text-text max-md:h-11 max-md:w-11 max-md:rounded-[8px]"
         >
           <X size={14} />
         </button>

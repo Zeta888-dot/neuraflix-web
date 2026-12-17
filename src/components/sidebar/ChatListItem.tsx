@@ -92,7 +92,7 @@ export function ChatListItem({
                 aria-expanded={menuOpen}
                 onClick={() => setMenuOpen((current) => !current)}
                 className={cn(
-                  "absolute top-1/2 right-1 inline-flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-[8px] text-muted opacity-0 transition-opacity duration-100 hover:bg-white/10 hover:text-text focus-visible:opacity-100 group-hover:opacity-100",
+                  "touch-reveal absolute top-1/2 right-1 inline-flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-[8px] text-muted opacity-0 transition-opacity duration-100 hover:bg-white/10 hover:text-text focus-visible:opacity-100 group-hover:opacity-100",
                   menuOpen && "bg-white/10 text-text opacity-100",
                 )}
               >

@@ -2,6 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { cn } from "@/lib/cn";
+import { useIsTouchDevice } from "@/lib/useIsTouchDevice";
 
 type UserMessageEditorProps = {
   initialValue: string;
@@ -16,8 +17,9 @@ const useIsomorphicLayoutEffect =
   typeof window !== "undefined" ? useLayoutEffect : useEffect;
 
 /**
- * Inline editor replacing a user bubble. Enter sends, Shift+Enter adds a
- * newline, Escape cancels. Cancel is a ghost pill; Send is the only accent.
+ * Inline editor replacing a user bubble. Enter sends (Shift+Enter adds a
+ * newline), Escape cancels. On touch devices Enter inserts a newline and the
+ * Send button submits. Cancel is a ghost pill; Send is the only accent.
  */
 export function UserMessageEditor({
   initialValue,
@@ -26,6 +28,7 @@ export function UserMessageEditor({
 }: UserMessageEditorProps) {
   const [draft, setDraft] = useState(initialValue);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const isTouch = useIsTouchDevice();
 
   const trimmed = draft.trim();
   const canSend = trimmed.length > 0 && trimmed !== initialValue.trim();
@@ -71,6 +74,7 @@ export function UserMessageEditor({
             return;
           }
           if (
+            !isTouch &&
             event.key === "Enter" &&
             !event.shiftKey &&
             !event.nativeEvent.isComposing

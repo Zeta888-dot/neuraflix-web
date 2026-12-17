@@ -64,7 +64,7 @@ export function RenameInput({
       }}
       onBlur={commit}
       className={cn(
-        "h-9 w-full min-w-0 rounded-[10px] border border-border-strong bg-surface px-2.5 text-[15px] leading-5 text-text",
+        "h-9 w-full min-w-0 rounded-[10px] border border-border-strong bg-surface px-2.5 text-[15px] leading-5 text-text max-md:h-11 max-md:text-[16px]",
         className,
       )}
     />

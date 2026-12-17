@@ -106,3 +106,32 @@ Added hover/focus action row under user messages (`UserMessageActions`: Copy, Ed
 - Chats live in this browser profile's IndexedDB; clearing site data removes them. Sync, accounts, search, export, and an archived-chats view remain out of scope.
 - Under `cacheComponents`, runtime URL data must be inside `<Suspense>`; route ids are reported from pages instead of `usePathname()` in the shared shell so the provider and live streams are never remounted by route transitions.
 - IndexedDB schema is version 1; future changes must bump `DB_VERSION` and add an upgrade migration.
+
+## 2026-12-17 — Phase: Mobile responsive (<768px)
+
+**Changed**
+- Mobile cutover is strictly below 768px (`max-width: 767.98px` / Tailwind `max-md:`), so desktop at 768px and above is unchanged. Added Next `viewport` export (`viewportFit: "cover"`, `interactiveWidget: "resizes-content"`), visualViewport height/offset sync to `--nf-app-height` / `--nf-app-top`, and a fixed `.app-shell` sized to the visual viewport only below 768px. Safe-area insets applied to topbar, drawer/sidebar header and footer, composer dock, empty state, and thread gutters.
+- Mobile navigation: desktop sidebar and rail are hidden below 768px. A topbar menu button (`List`) opens a left overlay drawer with scrim (`role="dialog"`, `aria-modal="true"`). It closes on scrim tap, Escape, chat selection, New chat, back gesture, and crossing the 768px breakpoint, with a Tab/Shift+Tab focus trap and focus restoration to the menu button. The drawer pushes a same-URL history sentinel so browser back closes it first; chat selection/New chat run after that entry is popped. Delete from the drawer closes it and opens the confirmation dialog above the scrim.
+- Mobile layout follows `design/screenshots/mobile/`: empty state docks the composer at the bottom with the headline centered above it; active chat docks the disclaimer + composer above the safe area; compact composer hides the Think text pill (Thinking remains reachable in the Plus menu); user bubbles cap at 85%; thread gutters respect safe areas.
+- Touch/coarse-pointer behavior: added `useIsTouchDevice` (`(hover: none), (pointer: coarse)`). On touch, Enter inserts a newline in both `Composer` and `UserMessageEditor`, while the Send button submits. Textareas stay 16px; search and rename inputs become 16px on mobile. Global rules enforce 44px minimum targets for buttons, menu rows, inputs and textareas under `(max-width: 767.98px), (hover: none), (pointer: coarse)`; hover-revealed user actions and chat item option buttons stay visible and tappable; mobile chat titles fade under the always-visible options button.
+- Menus and tooltips: `Menu` now supports fixed viewport-clamped positioning using visualViewport bounds, plus `positionRef`/`matchWidth` for the attach menu anchored to the composer; box sizes use transform-independent offsets, constrained menus scroll internally, and focus waits until the fixed menu is positioned and visible. Model picker and topbar chat actions use fixed menus. `Tooltip` portals to `document.body` with fixed clamped placement and briefly shows on touch `pointerdown`. The delete dialog is constrained to viewport height and raised above the drawer.
+- Code blocks and tables already scrolled internally; verified on mobile that their wrappers scroll while page-level width stays at 320px (including RTL Urdu content).
+- Browser-verified in headless Edge with mobile touch emulation at 320x568, 390x844, 768x1024 (fine + coarse pointer), and 1280x800. Passes: drawer open/close on scrim/tap/Escape/chat select/New chat/back sentinel; focus trap and restoration; touch Enter newline + Send in composer and message editor; Think reachable via Plus menu; visible controls >=44px across empty, thread, RTL, and drawer states; touch tooltip reachable and auto-hides; model/topbar/attach/message/chat-item menus and delete dialog stay inside viewport at 320px; tables/code scroll internally with no page-level horizontal scroll at 320px; simulated visualViewport height shrink keeps shell and composer visible; 768px keeps desktop layout (260px sidebar, no menu button) while coarse-pointer sizing applies; 1280px desktop unchanged (260px sidebar, 52px rail toggle, 56px topbar, 768px thread/composer, centered composer, hover reveals, desktop tooltip, Enter sends). `npm run lint`, `npx tsc --noEmit`, and `npm run build` pass.
+
+**Files touched**
+- `src/app/layout.tsx`, `src/app/globals.css`
+- `src/lib/useIsTouchDevice.ts` (new)
+- `src/components/chat-shell/ChatShell.tsx`
+- `src/components/topbar/Topbar.tsx`, `ChatTitleMenu.tsx`, `ModelPicker.tsx`
+- `src/components/sidebar/Sidebar.tsx`, `ChatListItem.tsx`
+- `src/components/composer/Composer.tsx`, `AttachMenu.tsx`
+- `src/components/chat/Thread.tsx`, `UserMessageEditor.tsx`, `ChatActionsMenu.tsx`, `ConfirmDeleteDialog.tsx`
+- `src/components/empty-state/EmptyState.tsx`
+- `src/components/ui/Menu.tsx`, `Tooltip.tsx`, `RenameInput.tsx`
+- `src/components/icons/index.ts`
+- `design/CHANGELOG.md`
+
+**Known issues / notes**
+- Real-device iOS Safari and Android Chrome behavior could not be verified without hardware: keyboard resizing/insets, notch/home-indicator safe areas, and OS back gestures were verified through viewport meta tags, simulated visualViewport resize and `history.back()` in headless Edge. A quick check on a real phone is still recommended.
+- Desktop layout/behavior was checked with computed geometry and interactions at 768px/1280px, not a pixel diff against a saved pre-change screenshot.
+- Voice mode and dictation remain UI stubs; sync/accounts remain out of scope. Chat persistence behavior is unchanged.

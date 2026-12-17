@@ -69,13 +69,13 @@ const MessageRow = memo(function MessageRow({
           <>
             <div
               dir="auto"
-              className="max-w-[70%] rounded-[22px] bg-surface-2 px-5 py-3 text-[16px] leading-6 break-words whitespace-pre-wrap text-text [overflow-wrap:anywhere]"
+              className="max-w-[70%] rounded-[22px] bg-surface-2 px-5 py-3 text-[16px] leading-6 break-words whitespace-pre-wrap text-text [overflow-wrap:anywhere] max-md:max-w-[85%]"
             >
               {message.content}
             </div>
 
             {!isGenerating ? (
-              <div className="mt-1 flex w-full justify-end opacity-0 transition-opacity duration-100 group-hover/message:opacity-100 group-focus-within/message:opacity-100">
+              <div className="touch-reveal mt-1 flex w-full justify-end opacity-0 transition-opacity duration-100 group-hover/message:opacity-100 group-focus-within/message:opacity-100">
                 <UserMessageActions
                   message={message}
                   onEdit={() => setEditing(true)}
@@ -226,7 +226,11 @@ export function Thread({
       >
         <div
           className="mx-auto flex w-full max-w-[var(--thread-max)] flex-col gap-6 px-4 pt-6"
-          style={{ paddingBottom: bottomInset + 24 }}
+          style={{
+            paddingBottom: bottomInset + 24,
+            paddingLeft: "max(1rem, env(safe-area-inset-left, 0px))",
+            paddingRight: "max(1rem, env(safe-area-inset-right, 0px))",
+          }}
         >
           {rows}
         </div>

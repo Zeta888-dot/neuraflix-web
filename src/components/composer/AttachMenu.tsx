@@ -8,6 +8,8 @@ type AttachMenuProps = {
   open: boolean;
   onClose: () => void;
   anchorRef: React.RefObject<HTMLElement | null>;
+  /** Composer form used to align the menu's width and height above it. */
+  positionRef: React.RefObject<HTMLElement | null>;
   thinking: boolean;
   onThinkingChange: (thinking: boolean) => void;
 };
@@ -20,6 +22,7 @@ export function AttachMenu({
   open,
   onClose,
   anchorRef,
+  positionRef,
   thinking,
   onThinkingChange,
 }: AttachMenuProps) {
@@ -34,9 +37,13 @@ export function AttachMenu({
       open={open}
       onClose={onClose}
       anchorRef={anchorRef}
+      positionRef={positionRef}
+      matchWidth
+      fixed
+      animate
       label="Add content"
       placement="above"
-      className="scroll-thin max-h-[400px] w-full overflow-y-auto rounded-[20px] p-2"
+      className="scroll-thin max-h-[400px] overflow-y-auto rounded-[20px] p-2"
     >
       <MenuItem className="h-10 gap-3 px-3" onSelect={select()}>
         <Paperclip size={20} className="shrink-0" />

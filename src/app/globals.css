@@ -150,6 +150,70 @@ main:focus-visible,
   gap: 4px;
 }
 
+.app-shell {
+  height: 100dvh;
+}
+
+/* Mobile/touch adaptations. Desktop (>=768px with a fine pointer) is untouched. */
+@media (max-width: 767.98px) {
+  .app-shell {
+    position: fixed;
+    left: 0;
+    right: 0;
+    top: var(--nf-app-top, 0px);
+    height: var(--nf-app-height, 100dvh);
+  }
+
+  /* Empty state keeps the composer docked at the bottom on phones; the
+     headline centers in the remaining space above it (mobile screenshots). */
+  .empty-state {
+    justify-content: flex-start;
+    padding-bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
+  }
+
+  .empty-state-title {
+    margin-top: auto;
+    margin-bottom: auto;
+  }
+
+  /* The compact phone composer keeps Plus / input / mic / primary, matching
+     the mobile reference; Thinking stays available in the Plus menu. */
+  .composer-think {
+    display: none;
+  }
+}
+
+@media (max-width: 767.98px), (hover: none), (pointer: coarse) {
+  /* Every button/menu row is at least a 44px touch target. The min-* box
+     properties win over the smaller desktop h-/w- utilities without changing
+     the desktop box. */
+  button,
+  [role="menuitem"],
+  [role="option"] {
+    min-height: 44px;
+    min-width: 44px;
+  }
+
+  input:not([type="checkbox"]):not([type="radio"]),
+  textarea {
+    min-height: 44px;
+  }
+
+  /* Hover-revealed controls remain visible and tappable on touch devices. */
+  .touch-reveal {
+    opacity: 1 !important;
+  }
+
+  .chat-item .chat-title {
+    -webkit-mask-image: linear-gradient(
+      to right,
+      black calc(100% - 44px),
+      transparent
+    );
+    mask-image: linear-gradient(to right, black calc(100% - 44px), transparent);
+  }
+}
+
 /* Chat titles use the full row width; on hover / active the tail fades under
    the More button instead of truncating early. */
 .chat-item:hover .chat-title,

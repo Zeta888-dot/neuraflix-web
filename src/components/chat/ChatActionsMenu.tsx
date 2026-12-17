@@ -22,6 +22,7 @@ type ChatActionsMenuProps = {
   onDelete: () => void;
   fixed?: boolean;
   align?: "left" | "right";
+  animate?: boolean;
 };
 
 /**
@@ -40,6 +41,7 @@ export function ChatActionsMenu({
   onDelete,
   fixed = false,
   align = "left",
+  animate,
 }: ChatActionsMenuProps) {
   useEffect(() => {
     if (!open) return;
@@ -93,6 +95,7 @@ export function ChatActionsMenu({
       label="Chat actions"
       align={align}
       fixed={fixed}
+      animate={animate}
       className="w-[240px] rounded-[16px] p-1.5"
     >
       <MenuItem

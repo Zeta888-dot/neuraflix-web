@@ -24,16 +24,19 @@ export function ModelPicker({ models, value, onChange }: ModelPickerProps) {
   const close = () => setOpen(false);
 
   return (
-    <div className="relative">
+    <div className="relative min-w-0">
       <button
         ref={buttonRef}
         type="button"
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => setOpen((current) => !current)}
-        className="flex items-center gap-1.5 rounded-[10px] px-2.5 py-2 text-[18px] leading-6 font-semibold transition-colors duration-100 hover:bg-white/5 active:bg-white/10"
+        className="flex min-w-0 items-center gap-1.5 rounded-[10px] px-2.5 py-2 text-[18px] leading-6 font-semibold transition-colors duration-100 hover:bg-white/5 active:bg-white/10"
       >
-        <span dir="auto" className="max-w-[240px] truncate">
+        <span
+          dir="auto"
+          className="max-w-[240px] truncate max-md:max-w-[calc(100vw-140px)]"
+        >
           {selected.name}
         </span>
         <CaretDown size={16} className="shrink-0 text-muted" />
@@ -44,6 +47,8 @@ export function ModelPicker({ models, value, onChange }: ModelPickerProps) {
         onClose={close}
         anchorRef={buttonRef}
         label="Select a model"
+        fixed
+        animate
         className="w-[280px] rounded-2xl p-1.5"
       >
         {models.map((model) => (

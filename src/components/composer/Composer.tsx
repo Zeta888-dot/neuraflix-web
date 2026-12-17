@@ -11,6 +11,7 @@ import {
 } from "@/components/icons";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { cn } from "@/lib/cn";
+import { useIsTouchDevice } from "@/lib/useIsTouchDevice";
 import { AttachMenu } from "./AttachMenu";
 
 /** 200px composer cap minus the single-row chrome. */
@@ -70,6 +71,7 @@ export function Composer({
   const actionsRef = useRef<HTMLDivElement>(null);
   const [attachOpen, setAttachOpen] = useState(false);
   const [multiline, setMultiline] = useState(false);
+  const isTouch = useIsTouchDevice();
 
   const canSend = value.trim().length > 0;
   const primaryMode: "stop" | "send" | "voice" = isGenerating
@@ -139,6 +141,7 @@ export function Composer({
         open={attachOpen}
         onClose={() => setAttachOpen(false)}
         anchorRef={plusRef}
+        positionRef={formRef}
         thinking={thinking}
         onThinkingChange={onThinkingChange}
       />
@@ -175,6 +178,7 @@ export function Composer({
           onChange={(event) => onChange(event.target.value)}
           onKeyDown={(event) => {
             if (
+              !isTouch &&
               event.key === "Enter" &&
               !event.shiftKey &&
               !event.nativeEvent.isComposing
@@ -191,10 +195,11 @@ export function Composer({
         <div ref={actionsRef} className="composer-actions">
           <button
             type="button"
+            aria-label="Thinking"
             aria-pressed={thinking}
             onClick={() => onThinkingChange(!thinking)}
             className={cn(
-              "mb-0.5 inline-flex h-9 items-center gap-1.5 rounded-full border px-2.5 text-[15px] leading-5 font-medium transition-colors duration-100",
+              "composer-think mb-0.5 inline-flex h-9 items-center gap-1.5 rounded-full border px-2.5 text-[15px] leading-5 font-medium transition-colors duration-100",
               thinking
                 ? "border-accent/40 bg-accent/10 text-accent"
                 : "border-transparent text-text hover:bg-white/10",

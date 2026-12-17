@@ -45,7 +45,7 @@ export function ChatTitleMenu({
           onCommit={onRenameCommit}
           onCancel={onRenameCancel}
           ariaLabel="Chat title"
-          className="h-9 w-[280px] max-w-[45vw] text-[15px]"
+          className="h-9 w-[280px] max-w-[45vw] text-[15px] max-md:max-w-[calc(100vw-100px)]"
         />
       </div>
     );
@@ -76,9 +76,11 @@ export function ChatTitleMenu({
           onTogglePin={onTogglePin}
           onArchive={onArchive}
           onDelete={onDelete}
+          fixed
+          animate
         />
       </div>
-      <span className="block min-w-0 max-w-[160px] truncate text-[13px] leading-4 text-muted/70">
+      <span className="block min-w-0 max-w-[160px] truncate text-[13px] leading-4 text-muted/70 max-md:hidden">
         {modelName}
       </span>
     </div>

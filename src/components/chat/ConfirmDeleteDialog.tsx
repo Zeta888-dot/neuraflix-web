@@ -61,7 +61,7 @@ export function ConfirmDeleteDialog({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-bg/80 p-4"
+      className="fixed inset-0 z-[60] flex items-center justify-center bg-bg/80 p-4"
       onPointerDown={(event) => {
         if (event.target === event.currentTarget) onCancel();
       }}
@@ -70,7 +70,7 @@ export function ConfirmDeleteDialog({
         role="dialog"
         aria-modal="true"
         aria-labelledby="delete-chat-title"
-        className="w-full max-w-[380px] rounded-[16px] border border-border bg-surface-2 p-5 shadow-lg"
+        className="max-h-[calc(100dvh-2rem)] w-full max-w-[380px] overflow-y-auto rounded-[16px] border border-border bg-surface-2 p-5 shadow-lg"
       >
         <h2
           id="delete-chat-title"

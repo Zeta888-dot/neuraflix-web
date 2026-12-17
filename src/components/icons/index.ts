@@ -15,6 +15,7 @@ export {
   Gear,
   Globe,
   Lightbulb,
+  List,
   MagnifyingGlass,
   Microphone,
   NotePencil,
